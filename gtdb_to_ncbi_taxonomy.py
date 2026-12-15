@@ -573,7 +573,8 @@ class GtdbNcbiTranslate(object):
                                    gtdbtk_prefix):
         """Get GTDB-Tk classifications of the domains with a metadata file.
 
-        Stops if no GTDB-Tk summary file is found for these domains."""
+        Stops if no GTDB-Tk summary file is found for these domains. Genomes of
+        a domain without metadata file are not translated (warning)."""
 
         def summary_path(path_template):
             # standard GTDB-Tk layout (classify/<prefix>.*.summary.tsv), or
@@ -587,17 +588,22 @@ class GtdbNcbiTranslate(object):
 
         assignments = {}
         missing = []
-        for domain, path_template, metadata_file in (
-                ('archaeal', PATH_AR53_SUMMARY_OUT, ar53_metadata_file),
-                ('bacterial', PATH_BAC120_SUMMARY_OUT, bac120_metadata_file)):
-            assignments[domain] = {}
-            if not metadata_file:
-                continue
+        for domain, path_template, metadata_file, option in (
+                ('archaeal', PATH_AR53_SUMMARY_OUT, ar53_metadata_file, '--ar53_metadata_file'),
+                ('bacterial', PATH_BAC120_SUMMARY_OUT, bac120_metadata_file, '--bac120_metadata_file')):
             summary = summary_path(path_template)
-            if os.path.exists(summary):
-                assignments[domain] = self.parse_gtdbtk_classifications(summary)
-            else:
-                missing.append((domain, summary))
+            assignments[domain] = {}
+            if not os.path.exists(summary):
+                if metadata_file:
+                    missing.append((domain, summary))
+                continue
+
+            gtdbtk = self.parse_gtdbtk_classifications(summary)
+            if metadata_file:
+                assignments[domain] = gtdbtk
+            elif gtdbtk:
+                self.logger.warning(f'{len(gtdbtk):,} {domain} genomes of {summary} '
+                                    f'are not translated: {option} not provided.')
 
         if len(missing) == sum(1 for f in (ar53_metadata_file, bac120_metadata_file) if f):
             raise GTDBTkExit(
