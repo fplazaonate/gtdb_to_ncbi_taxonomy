@@ -1685,6 +1685,8 @@ def main():
                               '(default: %(default)s).')
     options.add_argument('--gtdbtk_prefix', default='gtdbtk', metavar='PREFIX',
                          help='Prefix of the GTDB-Tk output files (default: %(default)s).')
+    options.add_argument('--version', action='version', version=f'%(prog)s {__version__}',
+                         help='Show the version and exit.')
     options.add_argument('-h', '--help', action='help',
                          help='Show this help message and exit.')
 
