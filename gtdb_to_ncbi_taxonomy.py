@@ -34,13 +34,13 @@ provenance values, NCBI taxids and NCBI submittable names.
 __prog_name__ = 'gtdb_to_ncbi_taxonomy.py'
 __prog_desc__ = 'Translate GTDB to NCBI classification (type material priority or majority vote).'
 
-__author__ = 'Donovan Parks'
-__copyright__ = 'Copyright 2019'
-__credits__ = ['Donovan Parks']
+__author__ = 'Florian Plaza Oñate'
+__copyright__ = 'Copyright 2019 Donovan Parks, 2026 Florian Plaza Oñate'
+__credits__ = ['Donovan Parks (gtdb_to_ncbi_majority_vote.py, GTDB-Tk)']
 __license__ = 'GPL3'
-__version__ = '0.3.0'
-__maintainer__ = 'Donovan Parks'
-__email__ = 'donovan.parks@gmail.com'
+__version__ = '0.4.0'
+__maintainer__ = 'Florian Plaza Oñate'
+__email__ = 'florian.plaza-onate@inrae.fr'
 __status__ = 'Development'
 
 import os
@@ -1602,8 +1602,7 @@ class GtdbNcbiTranslate(object):
 
 def main():
     print(__prog_name__ + ' v' + __version__ + ': ' + __prog_desc__)
-    print('  adapted from gtdb_to_ncbi_majority_vote.py (GTDB-Tk) by '
-          + __author__ + ' (' + __email__ + ')' + '\n')
+    print('  adapted from gtdb_to_ncbi_majority_vote.py (GTDB-Tk) by Donovan Parks\n')
 
     def print_help():
         print(f'''
