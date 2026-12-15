@@ -75,6 +75,8 @@ NCBI_RANK_INDEX = {'superkingdom': 0, 'domain': 0, 'phylum': 1, 'class': 2,
                    'order': 3, 'family': 4, 'genus': 5, 'species': 6}
 NO_RANK = 255
 IGNORED_NAME_CLASSES = {'type material', 'in-part'}
+# other names under which NCBI may know a placeholder
+PLACEHOLDER_ALIAS_CLASSES = {'equivalent name', 'synonym'}
 TAXDUMP_FILES = ('nodes.dmp', 'names.dmp', 'merged.dmp')
 MISSING_TAXID = 'NA'
 DOMAINS = ('d__Bacteria', 'd__Archaea')
@@ -103,6 +105,20 @@ def placeholder_names(taxon, rank, is_archaea):
     return name, f'uncultured {name}'
 
 
+def candidatus_variants(name):
+    """`name` and the same name with or without 'Candidatus', e.g.
+    'Candidatus Accumulibacter sp.' and 'Accumulibacter sp.'."""
+
+    prefix = 'uncultured ' if name.startswith('uncultured ') else ''
+    base = name[len(prefix):]
+    if ' ' not in base:
+        # 'bacterium', 'archaeon'
+        return [name]
+    if base.startswith('Candidatus '):
+        return [name, prefix + base[len('Candidatus '):]]
+    return [name, f'{prefix}Candidatus {base}']
+
+
 class NcbiTaxonomy(object):
     """NCBI taxonomy (taxdump) used to assign NCBI taxids to NCBI taxon names."""
 
@@ -117,6 +133,7 @@ class NcbiTaxonomy(object):
         self.merged = {}
         self.taxids_of_name = defaultdict(list)   # name -> [(taxid, is scientific name)]
         self.names_of_taxid = defaultdict(set)    # taxid -> names (restricted to the loaded names)
+        self.alias_taxids = defaultdict(list)     # equivalent name or synonym -> [taxid]
         self.validly_published = set()           # (taxid, name) with an unquoted authority
         self.scientific_name = {}                 # taxid -> NCBI scientific name
 
@@ -126,6 +143,9 @@ class NcbiTaxonomy(object):
         self._load_nodes()
         self._load_merged()
         self._load_names(names)
+        # taxa found under an alias are reported under their scientific name
+        self.load_scientific_names({taxid for taxids in self.alias_taxids.values()
+                                    for taxid in taxids})
 
     def _load_nodes(self):
         """Load parent and rank of each taxid (arrays indexed by taxid)."""
@@ -162,7 +182,8 @@ class NcbiTaxonomy(object):
         'Candidatus X y (ex Smith et al. 2016)' matches 'Candidatus X y'.
         Authorities are used to record which names are validly published: NCBI
         quotes the name in the authority of names that are not validly
-        published (e.g. '"X y" Smith et al. 2020').
+        published (e.g. '"X y" Smith et al. 2020'). Equivalent names and
+        synonyms are also recorded as aliases (see placeholder_taxid).
         """
 
         with open(os.path.join(self.taxdump_dir, 'names.dmp')) as f:
@@ -190,6 +211,8 @@ class NcbiTaxonomy(object):
                 self.names_of_taxid[taxid].add(name)
                 if is_scientific:
                     self.scientific_name[taxid] = fields[1]
+                elif name_class in PLACEHOLDER_ALIAS_CLASSES and name == fields[1]:
+                    self.alias_taxids[name].append(taxid)
 
     def load_scientific_names(self, taxids):
         """Load the scientific names of taxids not loaded yet."""
@@ -234,28 +257,52 @@ class NcbiTaxonomy(object):
         return lineage
 
     def placeholder_taxid(self, name, ancestor_taxid):
-        """Taxid of the generic taxon with this scientific name below
-        ancestor_taxid (e.g. 'Muribaculaceae bacterium' below Muribaculaceae),
-        or None.
+        """Taxid of the generic taxon named `name` below ancestor_taxid (e.g.
+        'Muribaculaceae bacterium' below Muribaculaceae), or None.
 
-        The scientific name must be exactly `name` or, for homonyms, `name`
-        followed by NCBI's disambiguation (e.g. 'Bacillus sp. (in: firmicutes)').
-        Specific organisms such as 'Flavobacteriaceae bacterium (ex Bugula
-        neritina AB1)' are not generic placeholders and are ignored.
+        In order of preference, the taxon whose scientific name is `name`,
+        possibly followed by NCBI's disambiguation (e.g. 'Bacillus sp. (in:
+        firmicutes)'), or `name` with or without 'Candidatus' (e.g.
+        'Accumulibacter sp.'), else whose equivalent name or synonym is `name`
+        (e.g. 'Nostocales cyanobacterium' for 'Nostocales bacterium'). Aliases
+        of placeholders of a more resolved taxon (e.g. a family for an order)
+        and specific organisms such as 'Flavobacteriaceae bacterium (ex Bugula
+        neritina AB1)' are ignored.
         """
 
-        exact, disambiguated = [], []
-        for taxid, is_scientific in self.taxids_of_name.get(name, []):
-            if not is_scientific or ancestor_taxid not in self.path_to_root(taxid):
-                continue
-            scientific_name = self.scientific_name.get(taxid, '')
-            if scientific_name == name:
-                exact.append(taxid)
-            elif scientific_name.startswith(f'{name} (in: '):
-                disambiguated.append(taxid)
+        variants = candidatus_variants(name)
+        for variant in variants:
+            exact, disambiguated = [], []
+            for taxid, is_scientific in self.taxids_of_name.get(variant, []):
+                if not is_scientific or ancestor_taxid not in self.path_to_root(taxid):
+                    continue
+                scientific_name = self.scientific_name.get(taxid, '')
+                if scientific_name == variant:
+                    exact.append(taxid)
+                elif scientific_name.startswith(f'{variant} (in: '):
+                    disambiguated.append(taxid)
 
-        candidates = exact or disambiguated
-        return candidates[0] if candidates else None
+            candidates = exact or disambiguated
+            if candidates:
+                return candidates[0]
+
+        for variant in variants:
+            for taxid in self.alias_taxids.get(variant, []):
+                if taxid in self.scientific_name and self.placed_at_rank_of(taxid, ancestor_taxid):
+                    return taxid
+
+        return None
+
+    def placed_at_rank_of(self, taxid, ancestor_taxid):
+        """Check that taxid is below ancestor_taxid, without any taxon of a more
+        resolved rank (above species) in between."""
+
+        path = self.path_to_root(taxid)
+        if ancestor_taxid not in path:
+            return False
+        ancestor_rank = self.rank[ancestor_taxid]
+        return not any(ancestor_rank < self.rank[t] < SPECIES_IDX
+                       for t in path[1:path.index(ancestor_taxid)])
 
     def _record_authority(self, taxid, authority, names):
         """Record (taxid, name) as validly published if the authority of a name
@@ -1427,7 +1474,8 @@ class GtdbNcbiTranslate(object):
         for taxon, lineage in ncbi_lineages.items():
             rank = lineage.index(taxon)
             if len(taxon) > 3 and rank < SPECIES_IDX:
-                names.update(placeholder_names(taxon, rank, lineage[0] == 'd__Archaea'))
+                for name in placeholder_names(taxon, rank, lineage[0] == 'd__Archaea'):
+                    names.update(candidatus_variants(name))
         ncbi_taxonomy.load(names)
         if self.output_format == 'submittable':
             ncbi_taxonomy.load_ranked_names()
