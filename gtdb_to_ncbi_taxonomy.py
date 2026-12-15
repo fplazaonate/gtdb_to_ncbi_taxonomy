@@ -571,7 +571,9 @@ class GtdbNcbiTranslate(object):
                                    bac120_metadata_file,
                                    gtdbtk_output_dir,
                                    gtdbtk_prefix):
-        """Get GTDB-Tk classification files."""
+        """Get GTDB-Tk classifications of the domains with a metadata file.
+
+        Stops if no GTDB-Tk summary file is found for these domains."""
 
         def summary_path(path_template):
             # standard GTDB-Tk layout (classify/<prefix>.*.summary.tsv), or
@@ -583,33 +585,30 @@ class GtdbNcbiTranslate(object):
                 return flat_path
             return path
 
-        gtdbtk_ar_assignments = {}
-        if ar53_metadata_file:
-            ar_summary = summary_path(PATH_AR53_SUMMARY_OUT)
-
-            if os.path.exists(ar_summary):
-                gtdbtk_ar_assignments = self.parse_gtdbtk_classifications(
-                    ar_summary)
+        assignments = {}
+        missing = []
+        for domain, path_template, metadata_file in (
+                ('archaeal', PATH_AR53_SUMMARY_OUT, ar53_metadata_file),
+                ('bacterial', PATH_BAC120_SUMMARY_OUT, bac120_metadata_file)):
+            assignments[domain] = {}
+            if not metadata_file:
+                continue
+            summary = summary_path(path_template)
+            if os.path.exists(summary):
+                assignments[domain] = self.parse_gtdbtk_classifications(summary)
             else:
-                self.logger.warning(
-                    'Archaeal GTDB-Tk classification file does not exist.')
-                self.logger.warning(
-                    'Assuming there are no archaeal genomes to reclassify.')
+                missing.append((domain, summary))
 
-        gtdbtk_bac_assignments = {}
-        if bac120_metadata_file:
-            bac_summary = summary_path(PATH_BAC120_SUMMARY_OUT)
+        if len(missing) == sum(1 for f in (ar53_metadata_file, bac120_metadata_file) if f):
+            raise GTDBTkExit(
+                'No GTDB-Tk summary file found: '
+                + ', '.join(summary for _, summary in missing)
+                + '. Check --gtdbtk_output_dir and --gtdbtk_prefix.')
+        for domain, summary in missing:
+            self.logger.warning(f'GTDB-Tk summary file not found: {summary}. '
+                                f'Assuming there are no {domain} genomes.')
 
-            if os.path.exists(bac_summary):
-                gtdbtk_bac_assignments = self.parse_gtdbtk_classifications(
-                    bac_summary)
-            else:
-                self.logger.warning(
-                    'Bacterial GTDB-Tk classification file does not exist.')
-                self.logger.warning(
-                    'Assuming there are no bacterial genomes to reclassify.')
-
-        return gtdbtk_ar_assignments, gtdbtk_bac_assignments
+        return assignments['archaeal'], assignments['bacterial']
 
     def get_gtdbtk_classification_trees(self,
                                         ar53_metadata_file,
