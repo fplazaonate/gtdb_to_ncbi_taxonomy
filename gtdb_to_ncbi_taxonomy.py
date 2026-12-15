@@ -1238,7 +1238,7 @@ class GtdbNcbiTranslate(object):
         """
 
         if gtdb_taxa[0].startswith('Unclassified') or len(gtdb_taxa) != len(self.rank_prefix):
-            return gtdb_taxa, 'unclassified', [], None
+            return list(self.rank_prefix), 'unclassified', [], None
 
         # genome assigned to a GTDB species cluster
         species = gtdb_taxa[SPECIES_IDX]
@@ -1453,7 +1453,7 @@ class GtdbNcbiTranslate(object):
                         continue
                     rep_ids = []
                     if gtdb_taxa[0].startswith('Unclassified') or len(gtdb_taxa) != len(self.rank_prefix):
-                        ncbi_mv = gtdb_taxa
+                        ncbi_mv = list(self.rank_prefix)
                         provenance = 'unclassified'
                     else:
                         gtdb_sp_rid = gtdb_sp_to_rid.get(gtdb_taxa[SPECIES_IDX])
