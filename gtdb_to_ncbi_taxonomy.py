@@ -80,10 +80,10 @@ IGNORED_NAME_CLASSES = {'type material', 'in-part'}
 PLACEHOLDER_ALIAS_CLASSES = {'equivalent name', 'synonym'}
 TAXDUMP_FILES = ('nodes.dmp', 'names.dmp', 'merged.dmp')
 MISSING_TAXID = 'NA'
-# above this fraction of genomes assigned to GTDB species absent from the
-# metadata files, GTDB-Tk and the metadata files are deemed to come from
-# different GTDB releases
-MAX_UNKNOWN_SPECIES_FRACTION = 0.05
+# above this fraction of genomes assigned to GTDB taxa absent from the metadata
+# files, GTDB-Tk and the metadata files are deemed to come from different GTDB
+# releases
+MAX_UNKNOWN_TAXA_FRACTION = 0.05
 METADATA_COLUMNS = ('gtdb_taxonomy', 'ncbi_taxonomy', 'gtdb_genome_representative',
                     'gtdb_type_designation_ncbi_taxa', 'gtdb_type_species_of_genus',
                     'ncbi_refseq_category', 'ncbi_taxid')
@@ -770,36 +770,51 @@ class GtdbNcbiTranslate(object):
         return (ncbi_taxa, ncbi_lineages, gtdb_sp_clusters, gtdb_sp_to_rid,
                 gtdb_rep_taxa, type_strains, refseq_refs, genome_taxid)
 
-    def check_gtdb_species(self, gtdbtk_assignments_list, gtdb_sp_to_rid):
-        """Check that the GTDB species assigned by GTDB-Tk are in the metadata
-        files. Genomes assigned to absent species are classified as novel
-        species (warning); above MAX_UNKNOWN_SPECIES_FRACTION of the genomes
-        assigned to a species, stops: GTDB-Tk and the metadata files probably
-        come from different GTDB releases."""
+    def check_gtdb_taxa(self, gtdbtk_assignments_list, gtdb_rep_taxa):
+        """Check that the GTDB taxa assigned by GTDB-Tk, at all ranks, are in the
+        metadata files. Genomes assigned to absent taxa are classified from
+        their most resolved GTDB taxon present in the metadata files (warning);
+        above MAX_UNKNOWN_TAXA_FRACTION of the classified genomes, stops:
+        GTDB-Tk and the metadata files probably come from different GTDB
+        releases."""
 
-        num_assigned = 0
-        unknown = Counter()
+        known_taxa = {taxon for gtdb_taxa in gtdb_rep_taxa.values() for taxon in gtdb_taxa}
+        num_classified = 0
+        unknown = Counter()   # least resolved absent taxon of each genome
         for gtdbtk_assignments in gtdbtk_assignments_list:
             for gtdb_taxa in gtdbtk_assignments.values():
-                if len(gtdb_taxa) != len(self.rank_prefix) or len(gtdb_taxa[SPECIES_IDX]) <= 3:
+                if len(gtdb_taxa) != len(self.rank_prefix):
                     continue
-                num_assigned += 1
-                if gtdb_taxa[SPECIES_IDX] not in gtdb_sp_to_rid:
-                    unknown[gtdb_taxa[SPECIES_IDX]] += 1
+                num_classified += 1
+                absent = [taxon for taxon in gtdb_taxa if len(taxon) > 3 and taxon not in known_taxa]
+                if absent:
+                    unknown[absent[0]] += 1
 
         num_unknown = sum(unknown.values())
         if not num_unknown:
             return
 
-        msg = (f'{num_unknown:,} of the {num_assigned:,} genomes assigned to a GTDB species '
-               f'({num_unknown / num_assigned:.1%}) are assigned to species absent from the '
-               'GTDB metadata files, e.g. '
-               + ', '.join(species[3:] for species, _ in unknown.most_common(5)))
-        if num_unknown > MAX_UNKNOWN_SPECIES_FRACTION * num_assigned:
+        msg = (f'{num_unknown:,} of the {num_classified:,} classified genomes '
+               f'({num_unknown / num_classified:.1%}) are assigned to GTDB taxa absent from '
+               'the GTDB metadata files, e.g. '
+               + ', '.join(taxon for taxon, _ in unknown.most_common(5)))
+        if num_unknown > MAX_UNKNOWN_TAXA_FRACTION * num_classified:
             raise GTDBTkExit(
                 f'{msg}. GTDB-Tk and the metadata files probably come from different GTDB '
                 'releases: use the metadata files of the GTDB release used by GTDB-Tk.')
-        self.logger.warning(f'{msg}. They are classified as novel species.')
+        self.logger.warning(f'{msg}. They are classified from their most resolved GTDB '
+                            'taxon present in the metadata files.')
+
+    @staticmethod
+    def known_start_rank(gtdb_taxa, gtdb_taxon_to_rids):
+        """Most resolved rank above species whose GTDB taxon is in the metadata
+        files (-1 if none), from which genomes that are not assigned to a GTDB
+        species are classified."""
+
+        for rank in range(SPECIES_IDX - 1, -1, -1):
+            if gtdb_taxa[rank] in gtdb_taxon_to_rids:
+                return rank
+        return -1
 
     def resolve_majority_vote(self, taxon_counter, num_votes):
         """Resolve majority vote taxon.
@@ -1233,10 +1248,10 @@ class GtdbNcbiTranslate(object):
                 ncbi_cls, provenance, anchor = cluster_classification[rep_id]
                 return ncbi_cls, provenance, [rep_id], anchor
 
-        # novel species (or species absent from the metadata files, see
-        # check_gtdb_species): start from the most resolved GTDB rank, without
+        # novel species (or taxa absent from the metadata files, see
+        # check_gtdb_taxa): start from the most resolved GTDB rank, without
         # going beyond the resolution reported by GTDB-Tk
-        start_rank = self.deepest_rank(gtdb_taxa[:SPECIES_IDX])
+        start_rank = self.known_start_rank(gtdb_taxa, gtdb_taxon_to_rids)
         if start_rank < 0:
             return list(self.rank_prefix), 'unresolved', [], None
 
@@ -1448,7 +1463,7 @@ class GtdbNcbiTranslate(object):
                         else:
                             # majority vote over the GTDB species clusters of the most
                             # resolved GTDB taxon, without going beyond its rank
-                            start_rank = self.deepest_rank(gtdb_taxa[:SPECIES_IDX])
+                            start_rank = self.known_start_rank(gtdb_taxa, gtdb_taxon_to_rids)
                             ncbi_mv = None
                             if start_rank >= 0:
                                 ncbi_mv = self.cluster_majority_vote(
@@ -1526,7 +1541,7 @@ class GtdbNcbiTranslate(object):
             f'({sum(ts for _, ts in type_strains.values()):,} type species of genus)')
         self.logger.info(
             f' - identified {len(refseq_refs):,} NCBI RefSeq reference genomes')
-        self.check_gtdb_species([gtdbtk_ar_assignments, gtdbtk_bac_assignments], gtdb_sp_to_rid)
+        self.check_gtdb_taxa([gtdbtk_ar_assignments, gtdbtk_bac_assignments], gtdb_rep_taxa)
 
         # assign NCBI taxids to the NCBI taxa of the GTDB metadata
         self.logger.info(f'Reading NCBI taxonomy from {ncbi_taxdump_dir}:')
