@@ -49,13 +49,14 @@ import sys
 import gzip
 import argparse
 import logging
+import textwrap
 import traceback
 from array import array
 from collections import defaultdict, Counter
 
 import dendropy
 
-from gtdbtk.biolib_lite.logger import colour, logger_setup
+from gtdbtk.biolib_lite.logger import logger_setup
 from gtdbtk.config.output import (PATH_BAC120_TREE_FILE,
                                   PATH_AR53_TREE_FILE,
                                   PATH_BAC120_SUMMARY_OUT,
@@ -1601,122 +1602,91 @@ class GtdbNcbiTranslate(object):
         self.logger.info(f'Results written to: {output_file}')
 
 def main():
-    print(__prog_name__ + ' v' + __version__ + ': ' + __prog_desc__)
-    print('  adapted from gtdb_to_ncbi_majority_vote.py (GTDB-Tk) by Donovan Parks\n')
-
-    def print_help():
-        print(f'''
-                {colour(f'...::: GTDB to NCBI taxonomy v{__version__} :::...', ['bright'])}
-
-      {colour('Required arguments:', ['underscore'])}
-        {colour('--gtdbtk_output_dir', ['bright'])}
-            Output directory produced by the GTDB-Tk classify workflow
-            (summary files in classify/ or directly in this directory).
-        {colour('--output_file', ['bright'])}
-            Output file to write the translated taxonomy.
-        {colour('--ncbi_taxdump_dir', ['bright'])}
-            Directory of the NCBI taxonomy dump (nodes.dmp, names.dmp, merged.dmp),
-            used to assign NCBI taxids. Use the dump distributed with the GTDB
-            release of the metadata files, available at:
-              https://data.gtdb.ecogenomic.org/releases/latest/auxillary_files/taxdump_XXXXXXXX.tar.gz
-            where XXXXXXXX is the date of the NCBI taxonomy used by the GTDB
-            release (e.g. taxdump_20250907.tar.gz for GTDB r232).
-
-      {colour('At least one argument is required from:', ['underscore'])}
-        {colour('--ar53_metadata_file', ['bright'])}
-            GTDB archaeal metadata file (if processing archaeal genomes).
-        {colour('--bac120_metadata_file', ['bright'])}
-            GTDB bacterial metadata file (if processing bacterial genomes).
-
-        NOTE: GTDB metadata files (ar53_metadata_rXXX.tsv.gz, bac120_metadata_rXXX.tsv.gz)
-              are available for download at:
-              https://data.gtdb.ecogenomic.org/releases/latest/
-
-      {colour('Optional arguments:', ['underscore'])}
-        {colour('--gtdbtk_prefix', ['bright'])}
-            Prefix of the GTDB-Tk output files specified in --gtdbtk_output_dir.
-        {colour('--method', ['bright'])}
-            Method used to infer the NCBI classification:
-            type_priority (default): NCBI names anchored on type strains, type
-              species of genera and NCBI RefSeq reference genomes, completed by
-              the majority vote when consistent. Does not need the GTDB-Tk trees.
-            majority: original GTDB-Tk majority vote. Genomes not assigned to a
-              GTDB species use the GTDB-Tk trees if available, otherwise the
-              GTDB species clusters of their most resolved GTDB taxon.
-        {colour('--output_format', ['bright'])}
-            taxonomy (default): NCBI classification and taxid of its most
-              resolved taxon, e.g. d__Bacteria;...;f__Muribaculaceae;g__;s__
-            submittable: convenient way to submit genomes to NCBI. NCBI organism
-              names and taxids to use in the submission, plain and uncultured,
-              with their NCBI lineages, e.g. d__Bacteria;...;f__Muribaculaceae;g__;
-              s__Muribaculaceae bacterium / ...;s__uncultured Muribaculaceae bacterium
-
-      {colour('Output columns:', ['underscore'])}
-        taxonomy: Genome ID, GTDB classification, NCBI classification,
-          NCBI taxid, Provenance.
-        submittable: Genome ID, GTDB classification, NCBI submittable taxonomy,
-          NCBI submittable taxid, NCBI uncultured submittable taxonomy,
-          NCBI uncultured submittable taxid, Provenance (submittable name in s__).
-        Submittable names: species name, '<genus> sp.', '<taxon> bacterium' or
-          '<taxon> archaeon' of the most resolved rank where it exists at NCBI
-          (uncultured names: 'NA' for genomes classified to a species).
-        Columns, methods and provenance values are described in README.md.
-    ''')
-
+    columns = '\n'.join(
+        textwrap.fill(', '.join(OUTPUT_HEADERS[output_format]) + '.', width=79,
+                      initial_indent=f'  {output_format:<13}', subsequent_indent=' ' * 15)
+        for output_format in OUTPUT_FORMATS)
     parser = argparse.ArgumentParser(
-        formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    parser.add_argument('--gtdbtk_output_dir', required=True,
-                        help='Output directory produced by the GTDB-Tk classify workflow.')
-    parser.add_argument('--ar53_metadata_file', required=False, default=None,
-                        help='The archaeal GTDB metadata file (if processing archaeal genomes).')
-    parser.add_argument('--bac120_metadata_file', required=False, default=None,
-                        help='The bacterial GTDB metadata file (if processing bacterial genomes).')
-    parser.add_argument('--output_file', required=True,
-                        help='The output file to write the translated taxonomy.')
-    parser.add_argument('--ncbi_taxdump_dir', required=True,
-                        help='Directory of the NCBI taxonomy dump (nodes.dmp, names.dmp, merged.dmp) '
-                             'distributed with the GTDB release: '
-                             'https://data.gtdb.ecogenomic.org/releases/latest/auxillary_files/taxdump_XXXXXXXX.tar.gz '
-                             '(XXXXXXXX: date of the NCBI taxonomy used by the GTDB release).')
-    parser.add_argument('--gtdbtk_prefix', required=False, default='gtdbtk',
-                        help='Prefix of the GTDB-Tk output files specified in --gtdbtk_output_dir.')
-    parser.add_argument('--output_format', required=False, default='taxonomy',
-                        choices=OUTPUT_FORMATS,
-                        help='Report NCBI classifications (taxonomy), or NCBI organism names and taxids '
-                             'to use to submit the genomes to NCBI (submittable).')
-    parser.add_argument('--method', required=False, default='type_priority',
-                        choices=['type_priority', 'majority'],
-                        help='Method used to infer the NCBI classification.')
+        prog=__prog_name__,
+        add_help=False,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=textwrap.fill(
+            f'{__prog_name__} v{__version__}: {__prog_desc__} Adapted from '
+            'gtdb_to_ncbi_majority_vote.py (GTDB-Tk) by Donovan Parks.', width=79),
+        epilog='input files:\n'
+               '  GTDB metadata files (ar53_metadata_r*.tsv.gz, bac120_metadata_r*.tsv.gz):\n'
+               '    https://data.gtdb.ecogenomic.org/releases/latest/\n'
+               '  NCBI taxonomy dump of the GTDB release, XXXXXXXX being the date of its NCBI\n'
+               '  taxonomy (e.g. 20250907 for GTDB r232):\n'
+               '    https://data.gtdb.ecogenomic.org/releases/latest/auxillary_files/'
+               'taxdump_XXXXXXXX.tar.gz\n\n'
+               f'output columns:\n{columns}\n\n'
+               'The NCBI submittable name is the species (s__) of the submittable taxonomy.\n'
+               'Methods, output columns and provenance values are described in README.md.')
 
-    # parse and sanity check arguments
+    required = parser.add_argument_group('required arguments')
+    required.add_argument('--gtdbtk_output_dir', required=True, metavar='DIR',
+                          help='Output directory of the GTDB-Tk classify workflow (summary files '
+                               'in classify/ or directly in this directory).')
+    required.add_argument('--output_file', required=True, metavar='FILE',
+                          help='Output file (tab-separated, one line per genome).')
+    required.add_argument('--ncbi_taxdump_dir', required=True, metavar='DIR',
+                          help='Directory of the NCBI taxonomy dump (nodes.dmp, names.dmp, '
+                               'merged.dmp) of the GTDB release, used to assign NCBI taxids (see '
+                               'input files below).')
+
+    metadata = parser.add_argument_group(
+        'GTDB metadata files (at least one is required)',
+        'Metadata files of the GTDB release used by GTDB-Tk (see input files below).\n'
+        'Only the domains of the given files are translated.')
+    metadata.add_argument('--ar53_metadata_file', metavar='FILE',
+                          help='GTDB archaeal metadata file, e.g. ar53_metadata_r232.tsv.gz.')
+    metadata.add_argument('--bac120_metadata_file', metavar='FILE',
+                          help='GTDB bacterial metadata file, e.g. bac120_metadata_r232.tsv.gz.')
+
+    options = parser.add_argument_group('optional arguments')
+    options.add_argument('--method', choices=['type_priority', 'majority'], default='type_priority',
+                         help='Method used to infer the NCBI classification (default: %(default)s). '
+                              'type_priority anchors NCBI names on type strains, type species of '
+                              'genera and NCBI RefSeq reference genomes, completed by the majority '
+                              'vote when consistent, and does not need the GTDB-Tk trees. majority '
+                              'is the original GTDB-Tk majority vote: genomes not assigned to a '
+                              'GTDB species use the GTDB-Tk trees if available.')
+    options.add_argument('--output_format', choices=OUTPUT_FORMATS, default='taxonomy',
+                         help='taxonomy: NCBI classification and taxid of its most resolved taxon. '
+                              'submittable: NCBI organism names and taxids to use to submit the '
+                              'genomes to NCBI, plain and uncultured, with their NCBI lineages '
+                              '(default: %(default)s).')
+    options.add_argument('--gtdbtk_prefix', default='gtdbtk', metavar='PREFIX',
+                         help='Prefix of the GTDB-Tk output files (default: %(default)s).')
+    options.add_argument('-h', '--help', action='help',
+                         help='Show this help message and exit.')
+
     if len(sys.argv) == 1:
-        print_help()
+        parser.print_help()
         sys.exit(0)
-    elif sys.argv[1] in {'-h', '--h', '-help', '--help'}:
-        print_help()
-        sys.exit(0)
-    else:
-        logger_setup(None,
-                     "gtdbtk.log",
-                     'GTDB to NCBI taxonomy',
-                     __version__,
-                     False,
-                     False)
-        logger = logging.getLogger('timestamp')
+    args = parser.parse_args()
+    if not (args.ar53_metadata_file or args.bac120_metadata_file):
+        parser.error(
+            'You must specify at least one of --ar53_metadata_file or --bac120_metadata_file')
 
-        args = parser.parse_args()
+    print(f'{__prog_name__} v{__version__}: {__prog_desc__}')
+    print('  adapted from gtdb_to_ncbi_majority_vote.py (GTDB-Tk) by Donovan Parks\n')
+    logger_setup(None,
+                 "gtdbtk.log",
+                 'GTDB to NCBI taxonomy',
+                 __version__,
+                 False,
+                 False)
+    logger = logging.getLogger('timestamp')
 
-        if not (args.ar53_metadata_file or args.bac120_metadata_file):
-            parser.error(
-                'You must specify at least one of --ar53_metadata_file or --bac120_metadata_file')
-
-        # check the input files exist
-        taxdump_files = [os.path.join(args.ncbi_taxdump_dir, f) for f in TAXDUMP_FILES]
-        for input_file in [args.ar53_metadata_file, args.bac120_metadata_file] + taxdump_files:
-            if input_file and not os.path.exists(input_file):
-                logger.error(
-                    f'Specified input file does not exist: {input_file}')
-                sys.exit(1)
+    # check the input files exist
+    taxdump_files = [os.path.join(args.ncbi_taxdump_dir, f) for f in TAXDUMP_FILES]
+    for input_file in [args.ar53_metadata_file, args.bac120_metadata_file] + taxdump_files:
+        if input_file and not os.path.exists(input_file):
+            logger.error(
+                f'Specified input file does not exist: {input_file}')
+            sys.exit(1)
 
     try:
         p = GtdbNcbiTranslate(output_format=args.output_format)
