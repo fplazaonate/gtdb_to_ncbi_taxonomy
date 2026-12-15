@@ -1677,7 +1677,7 @@ def main():
         args = parser.parse_args()
 
         if not (args.ar53_metadata_file or args.bac120_metadata_file):
-            raise GTDBTkExit(
+            parser.error(
                 'You must specify at least one of --ar53_metadata_file or --bac120_metadata_file')
 
         # check the input files exist
