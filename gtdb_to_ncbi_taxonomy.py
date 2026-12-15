@@ -84,6 +84,9 @@ MISSING_TAXID = 'NA'
 # metadata files, GTDB-Tk and the metadata files are deemed to come from
 # different GTDB releases
 MAX_UNKNOWN_SPECIES_FRACTION = 0.05
+METADATA_COLUMNS = ('gtdb_taxonomy', 'ncbi_taxonomy', 'gtdb_genome_representative',
+                    'gtdb_type_designation_ncbi_taxa', 'gtdb_type_species_of_genus',
+                    'ncbi_refseq_category', 'ncbi_taxid')
 DOMAINS = ('d__Bacteria', 'd__Archaea')
 OUTPUT_FORMATS = ('taxonomy', 'submittable')
 OUTPUT_HEADERS = {
@@ -556,11 +559,18 @@ class GtdbNcbiTranslate(object):
         gtdbtk = {}
         with open(gtdbtk_summary_file) as f:
             header = f.readline().strip().split('\t')
-
+            if 'classification' not in header:
+                raise GTDBTkExit(f'No classification column in {gtdbtk_summary_file}: '
+                                 'is it a GTDB-Tk summary file?')
             gtdb_classification_idx = header.index('classification')
 
-            for line in f:
+            for line_num, line in enumerate(f, 2):
+                if not line.strip():
+                    continue
                 tokens = line.strip().split('\t')
+                if len(tokens) <= gtdb_classification_idx:
+                    raise GTDBTkExit(f'No classification on line {line_num} of '
+                                     f'{gtdbtk_summary_file}.')
 
                 gid = tokens[0]
                 gtdb_taxonomy = tokens[gtdb_classification_idx]
@@ -698,17 +708,18 @@ class GtdbNcbiTranslate(object):
 
             with open_file(metadata_file, 'rt', encoding='utf-8') as f:
                 header = f.readline().strip().split('\t')
+                missing = [column for column in METADATA_COLUMNS if column not in header]
+                if missing:
+                    raise GTDBTkExit(f'Missing columns in {metadata_file}: {", ".join(missing)}. '
+                                     'Is it a GTDB metadata file?')
 
-                gtdb_taxonomy_index = header.index('gtdb_taxonomy')
-                ncbi_taxonomy_index = header.index('ncbi_taxonomy')
-                gtdb_genome_rep_index = header.index(
-                    'gtdb_genome_representative')
-                type_designation_index = header.index(
-                    'gtdb_type_designation_ncbi_taxa')
-                type_species_index = header.index(
-                    'gtdb_type_species_of_genus')
-                refseq_category_index = header.index('ncbi_refseq_category')
-                ncbi_taxid_index = header.index('ncbi_taxid')
+                (gtdb_taxonomy_index,
+                 ncbi_taxonomy_index,
+                 gtdb_genome_rep_index,
+                 type_designation_index,
+                 type_species_index,
+                 refseq_category_index,
+                 ncbi_taxid_index) = (header.index(column) for column in METADATA_COLUMNS)
 
                 for line in f:
                     # do not strip tabs: trailing empty fields must be kept
