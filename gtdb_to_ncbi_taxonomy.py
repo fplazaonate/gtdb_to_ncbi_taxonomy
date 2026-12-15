@@ -894,7 +894,7 @@ class GtdbNcbiTranslate(object):
         taxid = self._cluster_taxid_cache[key]
         return str(taxid) if taxid else MISSING_TAXID
 
-    def submittable_name(self, lineage, rep_ids=(), uncultured=False):
+    def submittable_name(self, lineage, rep_ids=(), uncultured=False, anchor=None):
         """NCBI organism name and taxid under which a genome with this NCBI
         classification can be submitted to NCBI.
 
@@ -908,6 +908,11 @@ class GtdbNcbiTranslate(object):
         to a species, whose submittable name is the species name (NCBI has
         almost no 'uncultured <species>' names).
 
+        anchor: type material anchor (see classify_from_type_material), whose
+        taxa are used at the ranks where the lineage is undefined, so that the
+        name is not less resolved than the anchor (e.g. 'Thermodesulfobacteriota
+        bacterium' rather than 'bacterium' for d__Bacteria;p__;c__Deltaproteobacteria).
+
         Names are NCBI scientific names, which may include a disambiguation
         (e.g. 'Bacillus sp. (in: firmicutes)'). Returns ('NA', 'NA') if none.
         """
@@ -919,17 +924,20 @@ class GtdbNcbiTranslate(object):
         if uncultured and deepest_rank == SPECIES_IDX:
             return MISSING_TAXID, MISSING_TAXID
 
-        key = (tuple(lineage), tuple(rep_ids), uncultured)
+        key = (tuple(lineage), tuple(rep_ids), uncultured, tuple(anchor or ()))
         if key in self._submittable_cache:
             return self._submittable_cache[key]
 
         result = (MISSING_TAXID, MISSING_TAXID)
         is_archaea = lineage[0] == 'd__Archaea'
         for rank in range(deepest_rank, -1, -1):
-            taxon = lineage[rank]
+            source = lineage
+            if len(lineage[rank]) <= 3 and anchor and len(anchor[rank]) > 3:
+                source = anchor
+            taxon = source[rank]
             if len(taxon) <= 3:
                 continue
-            taxid = self.lineage_taxid(lineage[:rank + 1], rep_ids)
+            taxid = self.lineage_taxid(source[:rank + 1], rep_ids)
             if taxid == MISSING_TAXID:
                 continue
 
@@ -1050,7 +1058,8 @@ class GtdbNcbiTranslate(object):
         type material does not resolve to a single NCBI taxon, the next rank up
         is tried.
 
-        Returns (NCBI lineage, provenance).
+        Returns (NCBI lineage, provenance, anchor): anchor is the anchor lineage
+        if the vote is kept despite its gap at the anchor rank, else None.
         """
 
         vote_rank = self.deepest_rank(vote) if vote else -1
@@ -1065,19 +1074,19 @@ class GtdbNcbiTranslate(object):
 
             rank_name = RANK_NAMES[rank]
             if vote and len(vote[rank]) > 3 and self.normalize_taxon(vote[rank]) in admissible:
-                return vote, f'type_material@{rank_name}+majority_vote@{RANK_NAMES[vote_rank]}'
+                return vote, f'type_material@{rank_name}+majority_vote@{RANK_NAMES[vote_rank]}', None
 
             if anchor:
                 lineage, kind = anchor
                 if (vote and len(vote[rank]) <= 3 and vote_rank > rank
                         and not self.lineages_conflict(vote, lineage)):
-                    return vote, f'{kind}@{rank_name}+majority_vote@{RANK_NAMES[vote_rank]}'
-                return lineage, f'{kind}@{rank_name}'
+                    return vote, f'{kind}@{rank_name}+majority_vote@{RANK_NAMES[vote_rank]}', lineage
+                return lineage, f'{kind}@{rank_name}', None
 
         # no usable type material
         if vote:
-            return vote, f'majority_vote@{RANK_NAMES[vote_rank]}'
-        return list(self.rank_prefix), 'unresolved'
+            return vote, f'majority_vote@{RANK_NAMES[vote_rank]}', None
+        return list(self.rank_prefix), 'unresolved', None
 
     def ncbi_sp_type_priority(self,
                               gtdb_sp_clusters,
@@ -1087,7 +1096,8 @@ class GtdbNcbiTranslate(object):
                               refseq_refs,
                               ncbi_sp_vote):
         """Get NCBI classification of each GTDB species cluster, giving priority
-        to type material and RefSeq reference genomes over the majority vote."""
+        to type material and RefSeq reference genomes over the majority vote.
+        Returns rep_id -> (NCBI lineage, provenance, anchor)."""
 
         cluster_classification = {}
         for rep_id, cluster_ids in gtdb_sp_clusters.items():
@@ -1099,7 +1109,7 @@ class GtdbNcbiTranslate(object):
                     and len(ncbi_taxa[rep_id][SPECIES_IDX]) > 3
                     and not ncbi_taxa[rep_id][SPECIES_IDX].startswith('s__Candidatus ')):
                 cluster_classification[rep_id] = (ncbi_taxa[rep_id],
-                                                  'type_strain@species')
+                                                  'type_strain@species', None)
                 continue
 
             # 2. NCBI RefSeq reference genome(s) in the cluster
@@ -1109,7 +1119,7 @@ class GtdbNcbiTranslate(object):
                                                 len(ref_species))
             if ref_mv:
                 cluster_classification[rep_id] = (self.ncbi_lineages[ref_mv],
-                                                  'refseq_reference@species')
+                                                  'refseq_reference@species', None)
                 continue
 
             # 3. type material of higher GTDB ranks, combined with the vote
@@ -1119,9 +1129,9 @@ class GtdbNcbiTranslate(object):
                     gtdb_taxa, GENUS_IDX, vote)
             elif vote:
                 cluster_classification[rep_id] = (
-                    vote, f'majority_vote@{RANK_NAMES[self.deepest_rank(vote)]}')
+                    vote, f'majority_vote@{RANK_NAMES[self.deepest_rank(vote)]}', None)
             else:
-                cluster_classification[rep_id] = (list(self.rank_prefix), 'unresolved')
+                cluster_classification[rep_id] = (list(self.rank_prefix), 'unresolved', None)
 
         return cluster_classification
 
@@ -1158,19 +1168,19 @@ class GtdbNcbiTranslate(object):
         """NCBI classification of a GTDB-Tk classified genome.
 
         Returns (NCBI lineage, provenance, GTDB species clusters the lineage was
-        inferred from).
+        inferred from, anchor).
         """
 
         if gtdb_taxa[0].startswith('Unclassified') or len(gtdb_taxa) != len(self.rank_prefix):
-            return gtdb_taxa, 'unclassified', []
+            return gtdb_taxa, 'unclassified', [], None
 
         # genome assigned to a GTDB species cluster
         species = gtdb_taxa[SPECIES_IDX]
         if len(species) > 3:
             rep_id = gtdb_sp_to_rid.get(species)
             if rep_id:
-                ncbi_cls, provenance = cluster_classification[rep_id]
-                return ncbi_cls, provenance, [rep_id]
+                ncbi_cls, provenance, anchor = cluster_classification[rep_id]
+                return ncbi_cls, provenance, [rep_id], anchor
 
             self.logger.warning(
                 f'{gid}: GTDB species {species} not found in the metadata files, '
@@ -1180,13 +1190,14 @@ class GtdbNcbiTranslate(object):
         # GTDB rank, without going beyond the resolution reported by GTDB-Tk
         start_rank = self.deepest_rank(gtdb_taxa[:SPECIES_IDX])
         if start_rank < 0:
-            return list(self.rank_prefix), 'unresolved', []
+            return list(self.rank_prefix), 'unresolved', [], None
 
         vote = self.cluster_majority_vote(gtdb_taxa[start_rank], start_rank,
                                           gtdb_taxon_to_rids, ncbi_sp_vote)
-        ncbi_cls, provenance = self.classify_from_type_material(gtdb_taxa, start_rank, vote)
+        ncbi_cls, provenance, anchor = self.classify_from_type_material(
+            gtdb_taxa, start_rank, vote)
 
-        return ncbi_cls, provenance, []
+        return ncbi_cls, provenance, [], anchor
 
     def index_gtdb_taxa(self, gtdb_rep_taxa):
         """Map each GTDB taxon (domain to genus) to its GTDB species clusters."""
@@ -1202,13 +1213,14 @@ class GtdbNcbiTranslate(object):
 
         fout.write('\t'.join(OUTPUT_HEADERS[self.output_format]) + '\n')
 
-    def write_classification(self, fout, gid, gtdb_taxa, ncbi_cls, provenance, rep_ids):
+    def write_classification(self, fout, gid, gtdb_taxa, ncbi_cls, provenance, rep_ids,
+                             anchor=None):
         """Write the NCBI classification of a genome (see OUTPUT_HEADERS)."""
 
         if self.output_format == 'submittable':
             fields = []
             for uncultured in (False, True):
-                _name, taxid = self.submittable_name(ncbi_cls, rep_ids, uncultured)
+                _name, taxid = self.submittable_name(ncbi_cls, rep_ids, uncultured, anchor)
                 if taxid == MISSING_TAXID:
                     fields += [MISSING_TAXID, MISSING_TAXID]
                 else:
@@ -1249,7 +1261,7 @@ class GtdbNcbiTranslate(object):
 
             for gtdbtk_assignments in gtdbtk_assignments_list:
                 for gid, gtdb_taxa in gtdbtk_assignments.items():
-                    ncbi_cls, provenance, rep_ids = self.classify_genome_type_priority(
+                    ncbi_cls, provenance, rep_ids, anchor = self.classify_genome_type_priority(
                         gid,
                         gtdb_taxa,
                         gtdb_sp_to_rid,
@@ -1257,7 +1269,8 @@ class GtdbNcbiTranslate(object):
                         ncbi_sp_vote,
                         gtdb_taxon_to_rids)
 
-                    self.write_classification(fout, gid, gtdb_taxa, ncbi_cls, provenance, rep_ids)
+                    self.write_classification(fout, gid, gtdb_taxa, ncbi_cls, provenance, rep_ids,
+                                              anchor)
                     provenance_counts[provenance.split('+')[0]] += 1
 
         self.log_provenance(provenance_counts)
@@ -1517,7 +1530,7 @@ class GtdbNcbiTranslate(object):
             # number of clusters classified by each rule (provenance without
             # its '+majority_vote@<rank>' part)
             provenance_counts = Counter(provenance.split('+')[0]
-                                        for _, provenance in cluster_classification.values())
+                                        for _, provenance, _ in cluster_classification.values())
             for provenance, count in provenance_counts.most_common():
                 self.logger.info(f' - {provenance}: {count:,} clusters')
 
