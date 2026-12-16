@@ -21,9 +21,16 @@ jobs:
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.TAG }}
+      # actions/checkout does not support SHA-256 repositories such as this
+      # one: it creates a SHA-1 repository before fetching. git clone takes the
+      # object format of the remote repository.
+      - name: Check out the tag
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+          git -c http.extraHeader="Authorization: basic $auth" clone --depth 1 \
+            --branch "$TAG" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
 
       - uses: astral-sh/setup-uv@v6
 
