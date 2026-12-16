@@ -6,6 +6,7 @@ The script is adapted from `gtdb_to_ncbi_majority_vote.py`, distributed with GTD
 
 **Submitting genomes to NCBI.** With `--output_format submittable`, the script provides a convenient way to submit genomes, such as MAGs classified with GTDB-Tk, to NCBI: for each genome, it gives the NCBI organism name and taxid to use in the submission (e.g. Muribaculaceae bacterium, taxid 2498093), in its plain and uncultured versions, with the full NCBI lineage. See [NCBI submittable names](#ncbi-submittable-names).
 
+- [Installation](#installation)
 - [Quick start](#quick-start)
 - [Requirements and inputs](#requirements-and-inputs)
 - [Options](#options)
@@ -17,10 +18,18 @@ The script is adapted from `gtdb_to_ncbi_majority_vote.py`, distributed with GTD
 - [NCBI submittable names](#ncbi-submittable-names)
 - [Credits and license](#credits-and-license)
 
+## Installation
+
+```bash
+pip install gtdb-to-ncbi-taxonomy
+```
+
+or `uv tool install gtdb-to-ncbi-taxonomy`. This installs the `gtdb_to_ncbi_taxonomy` command. The script has no dependency: `gtdb_to_ncbi_taxonomy.py` can also be downloaded and run with `python gtdb_to_ncbi_taxonomy.py`.
+
 ## Quick start
 
 ```bash
-python gtdb_to_ncbi_taxonomy.py \
+gtdb_to_ncbi_taxonomy \
     --gtdbtk_output_dir gtdbtk_classify_out \
     --ar53_metadata_file ar53_metadata_r232.tsv.gz \
     --bac120_metadata_file bac120_metadata_r232.tsv.gz \
@@ -34,7 +43,7 @@ To prepare the submission of the genomes to NCBI, add `--output_format submittab
 
 ## Requirements and inputs
 
-- **Python 3.** Only the standard library is used: GTDB-Tk does not need to be installed. Tested with Python 3.11 and 3.13, on the outputs of GTDB-Tk 2.8.0 with GTDB r232.
+- **Python 3.9 or later.** Only the standard library is used: GTDB-Tk does not need to be installed. Tested with Python 3.9 to 3.13, on the outputs of GTDB-Tk 2.8.0 with GTDB r232.
 - **GTDB-Tk output** (`--gtdbtk_output_dir`): the output directory of `gtdbtk classify_wf`. The script reads `classify/<prefix>.ar53.summary.tsv` and `classify/<prefix>.bac120.summary.tsv`, or the same files placed directly in the directory. The GTDB-Tk trees are not needed.
 - **GTDB metadata files** (`--ar53_metadata_file`, `--bac120_metadata_file`) of the GTDB release used by GTDB-Tk, e.g. `ar53_metadata_r232.tsv.gz` and `bac120_metadata_r232.tsv.gz`, from <https://data.gtdb.ecogenomic.org/releases/latest/>. Provide at least one of them; only the corresponding domains are processed (a warning gives the number of genomes of the other domain that are not translated). The script stops if more than 5 % of the genomes are assigned to GTDB taxa absent from the metadata files, a sign that GTDB-Tk used another GTDB release; below this threshold, these genomes are classified from their most resolved GTDB taxon present in the metadata files.
 - **NCBI taxonomy dump** (`--ncbi_taxdump_dir`): the directory containing `nodes.dmp`, `names.dmp` and `merged.dmp`. Use the dump distributed with the same GTDB release, so that NCBI names and taxids match:
@@ -243,6 +252,6 @@ NCBI asks for MAG organism names that are taxonomically meaningful, at the lowes
 
 ## Credits and license
 
-Adapted from `gtdb_to_ncbi_majority_vote.py` from [GTDB-Tk](https://github.com/Ecogenomics/GTDBTk), by Donovan Parks. Distributed under the GNU General Public License v3 or later (GPL-3.0-or-later), like the original script: see [LICENSE](LICENSE).
+Adapted from `gtdb_to_ncbi_majority_vote.py` from [GTDB-Tk](https://github.com/Ecogenomics/GTDBTk), by Donovan Parks. Distributed under the GNU General Public License v3 or later (GPL-3.0-or-later), like the original script: see [LICENSE](https://github.com/fplazaonate/gtdb_to_ncbi_taxonomy/blob/main/LICENSE).
 
 If you use this script, please also cite GTDB-Tk and the GTDB.

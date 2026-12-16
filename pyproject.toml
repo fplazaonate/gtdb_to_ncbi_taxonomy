@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gtdb-to-ncbi-taxonomy"
+dynamic = ["version"]
+description = "Translate GTDB-Tk classifications into the NCBI taxonomy, giving priority to type material, with NCBI taxids and submittable organism names."
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Florian Plaza Oñate", email = "florian.plaza-onate@inrae.fr" }]
+requires-python = ">=3.9"
+dependencies = []
+keywords = ["GTDB", "GTDB-Tk", "NCBI taxonomy", "MAG", "metagenomics"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/fplazaonate/gtdb_to_ncbi_taxonomy"
+
+[project.scripts]
+gtdb_to_ncbi_taxonomy = "gtdb_to_ncbi_taxonomy:main"
+
+[tool.setuptools]
+py-modules = ["gtdb_to_ncbi_taxonomy"]
+
+[tool.setuptools.dynamic]
+version = { attr = "gtdb_to_ncbi_taxonomy.__version__" }

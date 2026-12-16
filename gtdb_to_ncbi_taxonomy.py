@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2019 Donovan Parks
+# SPDX-FileCopyrightText: 2026 Florian Plaza Oñate
 # SPDX-License-Identifier: GPL-3.0-or-later
 # See the LICENSE file for the full text of the license.
 
@@ -16,17 +18,9 @@ See README.md for the documentation: inputs, method, output formats,
 provenance values, NCBI taxids and NCBI submittable names.
 """
 
-__prog_name__ = 'gtdb_to_ncbi_taxonomy.py'
+__prog_name__ = 'gtdb_to_ncbi_taxonomy'
 __prog_desc__ = 'Translate GTDB to NCBI classification, giving priority to type material.'
-
-__author__ = 'Florian Plaza Oñate'
-__copyright__ = 'Copyright 2019 Donovan Parks, 2026 Florian Plaza Oñate'
-__credits__ = ['Donovan Parks (gtdb_to_ncbi_majority_vote.py, GTDB-Tk)']
-__license__ = 'GPL-3.0-or-later'
-__version__ = '0.5.0'
-__maintainer__ = 'Florian Plaza Oñate'
-__email__ = 'florian.plaza-onate@inrae.fr'
-__status__ = 'Development'
+__version__ = '1.0.0'
 
 import os
 import re
