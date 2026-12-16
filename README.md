@@ -2,7 +2,7 @@
 
 Translate [GTDB-Tk](https://github.com/Ecogenomics/GTDBTk) classifications into the NCBI taxonomy, with NCBI taxids and the NCBI organism names under which the genomes can be submitted to NCBI.
 
-The script is adapted from `gtdb_to_ncbi_majority_vote.py`, distributed with GTDB-Tk (Donovan Parks), which assigns NCBI names by majority vote over the genomes of each GTDB species cluster. Its default method, **type priority**, anchors NCBI names on type material instead: type strains, type species of genera and NCBI RefSeq reference genomes. The original majority vote is still available with `--method majority`.
+The script is adapted from `gtdb_to_ncbi_majority_vote.py`, distributed with GTDB-Tk (Donovan Parks), which assigns NCBI names by majority vote over the genomes of each GTDB species cluster. This script anchors NCBI names on type material instead (**type priority**): type strains, type species of genera and NCBI RefSeq reference genomes, the majority vote being used when it is consistent with them. For the original majority vote, use `gtdb_to_ncbi_majority_vote.py` from GTDB-Tk.
 
 **Submitting genomes to NCBI.** With `--output_format submittable`, the script provides a convenient way to submit genomes, such as MAGs classified with GTDB-Tk, to NCBI: for each genome, it gives the NCBI organism name and taxid to use in the submission (e.g. Muribaculaceae bacterium, taxid 2498093), in its plain and uncultured versions, with the full NCBI lineage. See [NCBI submittable names](#ncbi-submittable-names).
 
@@ -10,7 +10,7 @@ The script is adapted from `gtdb_to_ncbi_majority_vote.py`, distributed with GTD
 - [Requirements and inputs](#requirements-and-inputs)
 - [Options](#options)
 - [Output](#output)
-- [Methods](#methods)
+- [Method](#method)
 - [Why type priority is better than the majority vote](#why-type-priority-is-better-than-the-majority-vote)
 - [Limitations](#limitations)
 - [NCBI taxids](#ncbi-taxids)
@@ -28,14 +28,14 @@ python gtdb_to_ncbi_taxonomy.py \
     --output_file ncbi_taxonomy.tsv
 ```
 
-This reports the NCBI classification of each genome with the type priority method. Add `--method majority` to use the original majority vote.
+This reports the NCBI classification of each genome.
 
 To prepare the submission of the genomes to NCBI, add `--output_format submittable`: it reports the NCBI organism name and taxid to use for each genome.
 
 ## Requirements and inputs
 
-- **Python 3 and GTDB-Tk.** The script imports GTDB-Tk modules and DendroPy, which is installed with GTDB-Tk. Tested with GTDB-Tk 2.8.0 and GTDB r232.
-- **GTDB-Tk output** (`--gtdbtk_output_dir`): the output directory of `gtdbtk classify_wf`. The script reads `classify/<prefix>.ar53.summary.tsv` and `classify/<prefix>.bac120.summary.tsv`, or the same files placed directly in the directory. The GTDB-Tk trees are only used by `--method majority`.
+- **Python 3 and GTDB-Tk.** The script imports GTDB-Tk modules. Tested with GTDB-Tk 2.8.0 and GTDB r232.
+- **GTDB-Tk output** (`--gtdbtk_output_dir`): the output directory of `gtdbtk classify_wf`. The script reads `classify/<prefix>.ar53.summary.tsv` and `classify/<prefix>.bac120.summary.tsv`, or the same files placed directly in the directory. The GTDB-Tk trees are not needed.
 - **GTDB metadata files** (`--ar53_metadata_file`, `--bac120_metadata_file`) of the GTDB release used by GTDB-Tk, e.g. `ar53_metadata_r232.tsv.gz` and `bac120_metadata_r232.tsv.gz`, from <https://data.gtdb.ecogenomic.org/releases/latest/>. Provide at least one of them; only the corresponding domains are processed (a warning gives the number of genomes of the other domain that are not translated). The script stops if more than 5 % of the genomes are assigned to GTDB taxa absent from the metadata files, a sign that GTDB-Tk used another GTDB release; below this threshold, these genomes are classified from their most resolved GTDB taxon present in the metadata files.
 - **NCBI taxonomy dump** (`--ncbi_taxdump_dir`): the directory containing `nodes.dmp`, `names.dmp` and `merged.dmp`. Use the dump distributed with the same GTDB release, so that NCBI names and taxids match:
 
@@ -54,12 +54,11 @@ A run on about 460,000 genomes takes about one minute and 1.4 GB of memory, most
 | `--ncbi_taxdump_dir` | Directory of the NCBI taxonomy dump of the GTDB release (required). |
 | `--ar53_metadata_file`, `--bac120_metadata_file` | GTDB metadata files (at least one is required). |
 | `--gtdbtk_prefix` | Prefix of the GTDB-Tk output files (default: `gtdbtk`). |
-| `--method` | `type_priority` (default) or `majority`. See [Methods](#methods). |
 | `--output_format` | `taxonomy` (default): NCBI classification and taxid. `submittable`: NCBI submittable names, plain and uncultured. See [Output](#output). |
 
 ## Output
 
-A tab-separated file with a header and one line per genome, in the order of the GTDB-Tk summary files. The columns are the same for both methods.
+A tab-separated file with a header and one line per genome, in the order of the GTDB-Tk summary files.
 
 ### `--output_format taxonomy` (default)
 
@@ -102,19 +101,15 @@ NCBI uncultured submittable taxonomy     d__Bacteria;p__Bacteroidota;c__Bacteroi
 NCBI uncultured submittable taxid        2301481
 ```
 
-## Methods
+## Method
 
-Both methods start from the NCBI classification of the genomes in the GTDB metadata files (column `ncbi_taxonomy`), and from the GTDB species cluster or GTDB taxon to which GTDB-Tk assigned each genome.
+The method starts from the NCBI classification of the genomes in the GTDB metadata files (column `ncbi_taxonomy`), and from the GTDB species cluster or GTDB taxon to which GTDB-Tk assigned each genome.
 
-### Majority vote (`--method majority`)
+### Majority vote
 
-The original GTDB-Tk approach:
+As in the original GTDB-Tk script, a GTDB species cluster gets the NCBI taxon supported by a majority of its genomes, at the most resolved rank where there is a majority. This majority vote is the starting point of type priority. The original script classifies genomes not assigned to a GTDB species with the majority vote of the GTDB species clusters around their placement in the GTDB-Tk tree. This script does not use the trees, which are not written by default by GTDB-Tk 2 for bacteria: it uses the GTDB species clusters of their most resolved GTDB taxon instead. Versions up to 0.4.0 also offered the original approach (`--method majority`); it is still available in `gtdb_to_ncbi_majority_vote.py` from GTDB-Tk.
 
-- A GTDB species cluster gets the NCBI taxon supported by a majority of its genomes, at the most resolved rank where there is a majority.
-- A genome assigned to a GTDB species cluster gets the classification of the cluster.
-- Other genomes get the majority vote of the GTDB species clusters around their placement in the GTDB-Tk tree (`classify/<prefix>.ar53.classify.tree` and `classify/<prefix>.bac120.classify.tree`), without going beyond the rank of their GTDB-Tk classification. If the tree is not available, e.g. when GTDB-Tk used backbone and class-level trees, the GTDB species clusters of their most resolved GTDB taxon are used instead (the original script failed in this case).
-
-### Type material priority (`--method type_priority`, default)
+### Type material priority
 
 NCBI names are anchored on type material, i.e. the GTDB species representatives that are the type strain of a validly named NCBI species (`gtdb_type_designation_ncbi_taxa` = `type strain of species` in the GTDB metadata). Each species counts once, however many assemblies of its type strain exist. Type strains of *Candidatus* species are ignored: *Candidatus* names have no type strain, and the NCBI classification of these MAGs above the genus is often unreliable.
 
@@ -133,16 +128,16 @@ Genomes that GTDB-Tk could not assign to a species are classified as in step 3, 
 
 `<rank>` is `domain`, `phylum`, `class`, `order`, `family`, `genus` or `species`.
 
-| Provenance | Method | Meaning |
-|---|---|---|
-| `majority_vote@<rank>` | majority | Majority vote, resolved down to `<rank>`. With type priority: no usable type material in the GTDB lineage. |
-| `type_strain@species` | type priority | The GTDB representative of the cluster is the type strain of the NCBI species (rule 1). |
-| `refseq_reference@species` | type priority | NCBI RefSeq reference genome(s) of the cluster (rule 2). |
-| `type_material@<rank>+majority_vote@<rank2>` | type priority | Majority vote, whose NCBI taxon at `<rank>` is supported by the type material of the GTDB taxon at `<rank>` (rule 3). |
-| `<anchor>@<rank>` | type priority | Majority vote absent or conflicting: classification truncated to the NCBI taxon supported by the type material of the GTDB taxon at `<rank>`. `<anchor>` is `type_strain_majority` (majority of the type strains), `type_species` (type species of genera, all agreeing) or `name_match` (NCBI taxon named like the GTDB taxon). |
-| `<anchor>@<rank>+majority_vote@<rank2>` | type priority | Majority vote undefined at `<rank>` (gap in the NCBI lineage) but compatible with the anchor. |
-| `unresolved` | both | No NCBI classification could be inferred. |
-| `unclassified` | both | Genome not classified by GTDB-Tk. |
+| Provenance | Meaning |
+|---|---|
+| `type_strain@species` | The GTDB representative of the cluster is the type strain of the NCBI species (rule 1). |
+| `refseq_reference@species` | NCBI RefSeq reference genome(s) of the cluster (rule 2). |
+| `type_material@<rank>+majority_vote@<rank2>` | Majority vote, whose NCBI taxon at `<rank>` is supported by the type material of the GTDB taxon at `<rank>` (rule 3). |
+| `<anchor>@<rank>` | Majority vote absent or conflicting: classification truncated to the NCBI taxon supported by the type material of the GTDB taxon at `<rank>`. `<anchor>` is `type_strain_majority` (majority of the type strains), `type_species` (type species of genera, all agreeing) or `name_match` (NCBI taxon named like the GTDB taxon). |
+| `<anchor>@<rank>+majority_vote@<rank2>` | Majority vote undefined at `<rank>` (gap in the NCBI lineage) but compatible with the anchor. |
+| `majority_vote@<rank>` | No usable type material in the GTDB lineage: majority vote, resolved down to `<rank>`. |
+| `unresolved` | No NCBI classification could be inferred. |
+| `unclassified` | Genome not classified by GTDB-Tk. |
 
 ## Why type priority is better than the majority vote
 
@@ -152,11 +147,11 @@ Under the codes of nomenclature, the name of a species is fixed by its type stra
 - **Renamed or reclassified taxa.** When a genus is split, or a species moved to another genus, most genomes keep their former label for a while.
 - **Mislabelled genomes and MAGs.** The NCBI taxonomy of many MAGs is assigned automatically and is sometimes wrong at the phylum level. In clusters of a few MAGs, a few mislabelled genomes decide the result.
 - **Novel species and genera.** Clusters without any genome named at the species or genus level get a vote at a high rank, often the phylum or the domain. Type material of the GTDB genus or family gives a much more resolved name.
-- **Missing trees.** The original script needs the GTDB-Tk trees for genomes not assigned to a GTDB species. Type priority only needs the GTDB taxonomy.
+- **Missing trees.** The original script needs the GTDB-Tk trees for genomes not assigned to a GTDB species, and GTDB-Tk 2 does not write the full bacterial tree by default. Type priority only needs the GTDB taxonomy.
 
 ### Results on GTDB r232
 
-All 199,923 GTDB r232 species clusters (901,341 genomes) classified with both methods, each genome taking the classification of its cluster:
+All 199,923 GTDB r232 species clusters (901,341 genomes) classified with type priority and with the majority vote, each genome taking the classification of its cluster:
 
 | Most resolved NCBI rank | Type priority, species | Majority vote, species | Type priority, genomes | Majority vote, genomes |
 |---|---:|---:|---:|---:|
@@ -170,7 +165,7 @@ All 199,923 GTDB r232 species clusters (901,341 genomes) classified with both me
 | none | 0 | 12 | 0 | 34 |
 
 - 42,000 more genomes are named at the species level, and the number of species clusters classified only to the phylum or the domain is halved (from 37,978 to 18,767).
-- Both methods agree for 124,134 species clusters (62 %, 76 % of the genomes). Type priority is more resolved without contradicting the vote for 45,781 clusters (23 %), and gives a different taxon at some rank for 30,008 clusters (15 %, 8 % of the genomes).
+- Type priority and the majority vote agree for 124,134 species clusters (62 %, 76 % of the genomes). Type priority is more resolved without contradicting the vote for 45,781 clusters (23 %), and gives a different taxon at some rank for 30,008 clusters (15 %, 8 % of the genomes).
 - Most species clusters are MAGs without any named relative, which is why the gain is larger at the genus and family levels than at the species level when counting species clusters. Species with many genomes usually have a type strain, which is why the gain at the species level is larger when counting genomes.
 
 ### Examples
@@ -216,7 +211,7 @@ Number of GTDB r232 genomes in each cluster in parentheses.
 
 ## Limitations
 
-- **NCBI name of the position rather than NCBI label.** Type priority gives the NCBI name that corresponds to the placement of a genome in the GTDB tree, which can differ from the label NCBI gives to the genomes themselves. For example, the 1,043 GTDB species of the order RF39 (GTDB class *Bacilli_A*, 2,686 genomes) are classified in p__Mycoplasmatota; c__Mollicutes, the NCBI classification of the type strains of this GTDB class (*Acholeplasma*, *Anaeroplasma*), whereas NCBI labels these MAGs p__Bacillota. Use the `Provenance` column to spot such cases, or `--method majority` if you need the NCBI labels.
+- **NCBI name of the position rather than NCBI label.** Type priority gives the NCBI name that corresponds to the placement of a genome in the GTDB tree, which can differ from the label NCBI gives to the genomes themselves. For example, 1,415 of the 1,555 GTDB species of the order RF39 (GTDB class *Bacilli_A*, 3,664 genomes) are classified in p__Mycoplasmatota; c__Mollicutes, the NCBI classification of the type strains of this GTDB class (*Acholeplasma*, *Anaeroplasma*), whereas NCBI labels these MAGs p__Bacillota. Use the `Provenance` column to spot such cases, or `gtdb_to_ncbi_majority_vote.py` from GTDB-Tk if you need the NCBI labels.
 - **GTDB species concept.** When GTDB merges several NCBI species into one cluster, the cluster takes the name with nomenclatural priority. The GTDB *Burkholderia mallei* cluster (2,069 genomes, most of them labelled *Burkholderia pseudomallei* at NCBI) is reported as *Burkholderia mallei*.
 - **Truncated classifications.** When the vote contradicts the type material, the classification is truncated to the rank of the type material, and can be less resolved than the vote.
 - ***Candidatus* taxa.** Type strains of *Candidatus* species are ignored. A cluster whose representative is a *Candidatus* "type strain" falls back to the NCBI RefSeq reference genomes or to the vote anchored on type material.

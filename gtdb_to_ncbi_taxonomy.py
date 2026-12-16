@@ -20,25 +20,25 @@
 """Translate GTDB-Tk classifications into NCBI classifications.
 
 Adapted from gtdb_to_ncbi_majority_vote.py (GTDB-Tk, Donovan Parks), which
-assigns NCBI names by majority vote. The default method (type_priority) anchors
-NCBI names on type material instead; the original majority vote is available
-with --method majority. The output reports, for each genome, either the NCBI
-classification and taxid (--output_format taxonomy) or the NCBI submittable
-names, plain and uncultured, with their lineages and taxids (--output_format
-submittable), a convenient way to submit the genomes to NCBI.
+assigns NCBI names by majority vote. NCBI names are anchored on type material
+instead, the majority vote being used when consistent with it. The output
+reports, for each genome, either the NCBI classification and taxid
+(--output_format taxonomy) or the NCBI submittable names, plain and uncultured,
+with their lineages and taxids (--output_format submittable), a convenient way
+to submit the genomes to NCBI.
 
-See README.md for the documentation: inputs, methods, output formats,
+See README.md for the documentation: inputs, method, output formats,
 provenance values, NCBI taxids and NCBI submittable names.
 """
 
 __prog_name__ = 'gtdb_to_ncbi_taxonomy.py'
-__prog_desc__ = 'Translate GTDB to NCBI classification (type material priority or majority vote).'
+__prog_desc__ = 'Translate GTDB to NCBI classification, giving priority to type material.'
 
 __author__ = 'Florian Plaza Oñate'
 __copyright__ = 'Copyright 2019 Donovan Parks, 2026 Florian Plaza Oñate'
 __credits__ = ['Donovan Parks (gtdb_to_ncbi_majority_vote.py, GTDB-Tk)']
 __license__ = 'GPL3'
-__version__ = '0.4.0'
+__version__ = '0.5.0'
 __maintainer__ = 'Florian Plaza Oñate'
 __email__ = 'florian.plaza-onate@inrae.fr'
 __status__ = 'Development'
@@ -54,12 +54,8 @@ import traceback
 from array import array
 from collections import defaultdict, Counter
 
-import dendropy
-
 from gtdbtk.biolib_lite.logger import logger_setup
-from gtdbtk.config.output import (PATH_BAC120_TREE_FILE,
-                                  PATH_AR53_TREE_FILE,
-                                  PATH_BAC120_SUMMARY_OUT,
+from gtdbtk.config.output import (PATH_BAC120_SUMMARY_OUT,
                                   PATH_AR53_SUMMARY_OUT)
 from gtdbtk.exceptions import GTDBTkExit
 
@@ -490,18 +486,12 @@ class NcbiTaxonomy(object):
 
 
 class GtdbNcbiTranslate(object):
-    """Translate GTDB to NCBI classification.
+    """Translate GTDB to NCBI classification, giving priority to type material.
 
-    Two methods are available:
-
-    majority: original GTDB-Tk approach. Each GTDB species cluster gets the
-        majority vote NCBI classification of its genomes, and novel genomes
-        get the majority vote of the species clusters found in the GTDB-Tk tree
-        around their placement or, if the tree is not available, of the species
-        clusters of their most resolved GTDB taxon.
-
-    type_priority (default): NCBI names are anchored on type material. Only
-    uses the GTDB-Tk summary files and the GTDB taxonomy (no tree).
+    The majority vote NCBI classification of each GTDB species cluster is
+    computed from the NCBI classification of its genomes, then NCBI names are
+    anchored on type material. Only uses the GTDB-Tk summary files and the GTDB
+    taxonomy (no tree).
         1. If the GTDB representative of the species cluster is the type strain
            of a validly named (non Candidatus) NCBI species, its NCBI
            classification is used.
@@ -631,51 +621,10 @@ class GtdbNcbiTranslate(object):
 
         return assignments['archaeal'], assignments['bacterial']
 
-    def get_gtdbtk_classification_trees(self,
-                                        ar53_metadata_file,
-                                        bac120_metadata_file,
-                                        gtdbtk_output_dir,
-                                        gtdbtk_prefix):
-        """Get GTDB-Tk classification trees: with gPlace, bacteria are always placed
-        in the full bacterial tree (no backbone / class-level trees)."""
-
-        ar_sp_tree = None
-        if ar53_metadata_file:
-            ar_sp_tree = os.path.join(gtdbtk_output_dir,
-                                      PATH_AR53_TREE_FILE.format(prefix=gtdbtk_prefix))
-
-        bac_sp_tree = None
-        if bac120_metadata_file:
-            bac_sp_tree = os.path.join(gtdbtk_output_dir,
-                                       PATH_BAC120_TREE_FILE.format(prefix=gtdbtk_prefix))
-
-        return ar_sp_tree, bac_sp_tree
-
-    def get_ncbi_descendants(self,
-                             cur_node,
-                             ncbi_sp_classification):
-        """Move up tree until lineage contains at least one NCBI-defined species cluster."""
-
-        # traverse up tree until lineage contains >=1 species with an
-        # NCBI classification
-        while cur_node:
-            ncbi_rep_ids = set()
-            for leaf in cur_node.leaf_iter():
-                gid = leaf.taxon.label
-                if gid in ncbi_sp_classification:
-                    ncbi_rep_ids.add(gid)
-
-            if ncbi_rep_ids:
-                break
-
-            cur_node = cur_node.parent_node
-
-        return ncbi_rep_ids
-
     def parse_gtdb_metadata(self, ar53_metadata_file, bac120_metadata_file):
         """Parse GTDB metadata files to get NCBI taxonomy information and GTDB species clusters.
 
-        Also returns, for the type_priority method:
+        Also returns, for type material priority:
             gtdb_rep_taxa: GTDB taxonomy of each GTDB species representative
             type_strains: gid -> (GTDB taxonomy, is type species of genus) for
                 genomes that are the type strain of an NCBI species
@@ -1301,12 +1250,6 @@ class GtdbNcbiTranslate(object):
         for provenance, count in provenance_counts.most_common():
             self.logger.info(f'   {provenance}: {count:,}')
 
-    def majority_vote_provenance(self, lineage):
-        """Provenance of a majority vote classification."""
-
-        rank = self.deepest_rank(lineage)
-        return f'majority_vote@{RANK_NAMES[rank]}' if rank >= 0 else 'unresolved'
-
     def ncbi_type_priority(self,
                            gtdbtk_assignments_list,
                            gtdb_sp_to_rid,
@@ -1314,7 +1257,7 @@ class GtdbNcbiTranslate(object):
                            cluster_classification,
                            ncbi_sp_vote,
                            output_file):
-        """Get NCBI classification of each user genome with the type_priority method."""
+        """Get NCBI classification of each user genome."""
 
         gtdb_taxon_to_rids = self.index_gtdb_taxa(gtdb_rep_taxa)
 
@@ -1337,154 +1280,13 @@ class GtdbNcbiTranslate(object):
 
         self.log_provenance(provenance_counts)
 
-    def get_ncbi_majority_vote(self,
-                               gtdb_taxa,
-                               ncbi_rep_ids,
-                               ncbi_sp_classification,
-                               ncbi_lineages
-                               ):
-        """Get NCBI majority vote classification of genome."""
-
-        # take a majority vote over species with a NCBI classification, and
-        # limit taxonomic resolution to most-specific rank reported by GTDB-Tk
-        ncbi_classification = []
-        for rank in range(6, -1, -1):
-            if len(gtdb_taxa[rank]) == 3:
-                continue
-
-            ncbi_taxon_list = []
-            for rep_id in ncbi_rep_ids:
-                ncbi_taxon_list.append(
-                    ncbi_sp_classification[rep_id][rank])
-
-            mv_taxon = self.resolve_majority_vote(
-                Counter(ncbi_taxon_list),
-                len(ncbi_taxon_list))
-
-            if mv_taxon:
-                ncbi_classification = ncbi_lineages[mv_taxon]
-                break
-
-        if not ncbi_classification:
-            ncbi_classification = self.rank_prefix
-
-        return ';'.join(ncbi_classification)
-
-    def ncbi_majority_vote(self,
-                           gtdbtk_ar_assignments,
-                           ar_sp_tree,
-                           gtdbtk_bac_assignments,
-                           bac_sp_tree,
-                           ncbi_lineages,
-                           ncbi_sp_classification,
-                           gtdb_sp_to_rid,
-                           gtdb_rep_taxa,
-                           output_file):
-        """Get NCBI majority vote classification for each user genome.
-
-        Genomes assigned to a GTDB species cluster get the majority vote of the
-        cluster. Other genomes get the majority vote of the GTDB species clusters
-        around their placement in the GTDB-Tk tree or, if the tree is not
-        available, of the GTDB species clusters of their most resolved GTDB taxon.
-        """
-
-        gtdb_taxon_to_rids = self.index_gtdb_taxa(gtdb_rep_taxa)
-
-        provenance_counts = Counter()
-        with open(output_file, 'w') as fout:
-            self.write_header(fout)
-
-            data = [
-                (gtdbtk_ar_assignments, ar_sp_tree),
-                (gtdbtk_bac_assignments, bac_sp_tree)
-            ]
-
-            for gtdbtk_assignments, tree_file in data:
-                if not gtdbtk_assignments:
-                    continue
-
-                # get NCBI majority vote classification for genomes
-                # placed in the species-level tree
-                processed_gids = set()
-                if tree_file and os.path.exists(tree_file):
-                    # the tree may be missing, e.g. if all genomes were
-                    # classified using ANI screening or if GTDB-Tk used
-                    # backbone / class-level trees
-                    self.logger.info(f' - parsing {tree_file}')
-                    tree = dendropy.Tree.get_from_path(tree_file,
-                                                       schema='newick',
-                                                       rooting='force-rooted',
-                                                       preserve_underscores=True)
-
-                    # map genomes IDs to leaf nodes
-                    leaf_node_map = {}
-                    for leaf in tree.leaf_node_iter():
-                        gid = leaf.taxon.label
-                        leaf_node_map[gid] = leaf
-
-                    # get majority vote NCBI classification for each genome in tree
-                    for gid, gtdb_taxa in gtdbtk_assignments.items():
-                        # check if genome is in this tree
-                        if gid not in leaf_node_map:
-                            continue
-
-                        processed_gids.add(gid)
-
-                        ncbi_rep_ids = self.get_ncbi_descendants(leaf_node_map[gid],
-                                                                 ncbi_sp_classification)
-
-                        ncbi_mv = self.get_ncbi_majority_vote(
-                            gtdb_taxa,
-                            ncbi_rep_ids,
-                            ncbi_sp_classification,
-                            ncbi_lineages
-                        ).split(';')
-
-                        provenance = self.majority_vote_provenance(ncbi_mv)
-                        self.write_classification(fout, gid, gtdb_taxa, ncbi_mv, provenance,
-                                                  sorted(ncbi_rep_ids))
-                        provenance_counts[provenance] += 1
-
-                # get NCBI majority vote classification for genomes not in a
-                # tree: assigned to a GTDB species cluster via ANI screening, or
-                # novel species when the tree is not available
-                for gid, gtdb_taxa in gtdbtk_assignments.items():
-                    if gid in processed_gids:
-                        continue
-                    rep_ids = []
-                    if gtdb_taxa[0].startswith('Unclassified') or len(gtdb_taxa) != len(self.rank_prefix):
-                        ncbi_mv = list(self.rank_prefix)
-                        provenance = 'unclassified'
-                    else:
-                        gtdb_sp_rid = gtdb_sp_to_rid.get(gtdb_taxa[SPECIES_IDX])
-                        if gtdb_sp_rid:
-                            ncbi_mv = ncbi_sp_classification.get(gtdb_sp_rid, self.rank_prefix)
-                            rep_ids = [gtdb_sp_rid]
-                        else:
-                            # majority vote over the GTDB species clusters of the most
-                            # resolved GTDB taxon, without going beyond its rank
-                            start_rank = self.known_start_rank(gtdb_taxa, gtdb_taxon_to_rids)
-                            ncbi_mv = None
-                            if start_rank >= 0:
-                                ncbi_mv = self.cluster_majority_vote(
-                                    gtdb_taxa[start_rank], start_rank,
-                                    gtdb_taxon_to_rids, ncbi_sp_classification)
-                            ncbi_mv = ncbi_mv or list(self.rank_prefix)
-                        provenance = self.majority_vote_provenance(ncbi_mv)
-
-                    self.write_classification(fout, gid, gtdb_taxa, ncbi_mv, provenance, rep_ids)
-                    provenance_counts[provenance] += 1
-
-        self.log_provenance(provenance_counts)
-
     def run(self,
             gtdbtk_output_dir,
             ar53_metadata_file,
             bac120_metadata_file,
             gtdbtk_prefix,
             output_file,
-            ncbi_taxdump_dir,
-            method='type_priority'):
+            ncbi_taxdump_dir):
         """Translate GTDB to NCBI classification."""
 
         # create output file directory if required
@@ -1504,21 +1306,6 @@ class GtdbNcbiTranslate(object):
             f' - identified {len(gtdbtk_ar_assignments):,} archaeal classifications')
         self.logger.info(
             f' - identified {len(gtdbtk_bac_assignments):,} bacterial classifications')
-
-        # get GTDB-Tk classification trees (only used by the majority method)
-        ar_sp_tree, bac_sp_tree = None, None
-        if method == 'majority':
-            self.logger.info('Identifying GTDB-Tk classification trees:')
-            ar_sp_tree, bac_sp_tree = self.get_gtdbtk_classification_trees(
-                ar53_metadata_file,
-                bac120_metadata_file,
-                gtdbtk_output_dir,
-                gtdbtk_prefix)
-
-            if ar_sp_tree and os.path.exists(ar_sp_tree):
-                self.logger.info(' - identified archaeal tree')
-            if bac_sp_tree and os.path.exists(bac_sp_tree):
-                self.logger.info(' - identified bacterial tree')
 
         # get NCBI taxonomy information and GTDB species clusters
         self.logger.info('Parsing NCBI taxonomy from GTDB metadata files:')
@@ -1577,55 +1364,37 @@ class GtdbNcbiTranslate(object):
             f' - identified {len(ncbi_sp_classification):,} GTDB species clusters with an NCBI classification')
 
         self.ncbi_lineages = ncbi_lineages
-        if method == 'type_priority':
-            self.type_material = self.index_type_material(type_strains, ncbi_taxa, gtdb_rep_taxa)
+        self.type_material = self.index_type_material(type_strains, ncbi_taxa, gtdb_rep_taxa)
 
-            self.logger.info(
-                'Determining NCBI classifications for GTDB species clusters with type material priority.')
-            cluster_classification = self.ncbi_sp_type_priority(
-                gtdb_sp_clusters,
-                gtdb_rep_taxa,
-                ncbi_taxa,
-                type_strains,
-                refseq_refs,
-                ncbi_sp_classification)
-
-            # number of clusters classified by each rule (provenance without
-            # its '+majority_vote@<rank>' part)
-            provenance_counts = Counter(provenance.split('+')[0]
-                                        for _, provenance, _ in cluster_classification.values())
-            for provenance, count in provenance_counts.most_common():
-                self.logger.info(f' - {provenance}: {count:,} clusters')
-
-            self.logger.info(
-                'Determining NCBI classification for each genome:')
-            self.ncbi_type_priority(
-                [gtdbtk_ar_assignments, gtdbtk_bac_assignments],
-                gtdb_sp_to_rid,
-                gtdb_rep_taxa,
-                cluster_classification,
-                ncbi_sp_classification,
-                output_file)
-
-            self.logger.info(f'Results written to: {output_file}')
-            return
-
-        # convert GTDB classifications to NCBI classification
         self.logger.info(
-            'Determining NCBI majority vote classification for each genome:')
+            'Determining NCBI classifications for GTDB species clusters with type material priority.')
+        cluster_classification = self.ncbi_sp_type_priority(
+            gtdb_sp_clusters,
+            gtdb_rep_taxa,
+            ncbi_taxa,
+            type_strains,
+            refseq_refs,
+            ncbi_sp_classification)
 
-        self.ncbi_majority_vote(
-            gtdbtk_ar_assignments,
-            ar_sp_tree,
-            gtdbtk_bac_assignments,
-            bac_sp_tree,
-            ncbi_lineages,
-            ncbi_sp_classification,
+        # number of clusters classified by each rule (provenance without
+        # its '+majority_vote@<rank>' part)
+        provenance_counts = Counter(provenance.split('+')[0]
+                                    for _, provenance, _ in cluster_classification.values())
+        for provenance, count in provenance_counts.most_common():
+            self.logger.info(f' - {provenance}: {count:,} clusters')
+
+        self.logger.info(
+            'Determining NCBI classification for each genome:')
+        self.ncbi_type_priority(
+            [gtdbtk_ar_assignments, gtdbtk_bac_assignments],
             gtdb_sp_to_rid,
             gtdb_rep_taxa,
+            cluster_classification,
+            ncbi_sp_classification,
             output_file)
 
         self.logger.info(f'Results written to: {output_file}')
+
 
 def main():
     columns = '\n'.join(
@@ -1648,7 +1417,7 @@ def main():
                'taxdump_XXXXXXXX.tar.gz\n\n'
                f'output columns:\n{columns}\n\n'
                'The NCBI submittable name is the species (s__) of the submittable taxonomy.\n'
-               'Methods, output columns and provenance values are described in README.md.')
+               'The method, output columns and provenance values are described in README.md.')
 
     required = parser.add_argument_group('required arguments')
     required.add_argument('--gtdbtk_output_dir', required=True, metavar='DIR',
@@ -1671,13 +1440,6 @@ def main():
                           help='GTDB bacterial metadata file, e.g. bac120_metadata_r232.tsv.gz.')
 
     options = parser.add_argument_group('optional arguments')
-    options.add_argument('--method', choices=['type_priority', 'majority'], default='type_priority',
-                         help='Method used to infer the NCBI classification (default: %(default)s). '
-                              'type_priority anchors NCBI names on type strains, type species of '
-                              'genera and NCBI RefSeq reference genomes, completed by the majority '
-                              'vote when consistent, and does not need the GTDB-Tk trees. majority '
-                              'is the original GTDB-Tk majority vote: genomes not assigned to a '
-                              'GTDB species use the GTDB-Tk trees if available.')
     options.add_argument('--output_format', choices=OUTPUT_FORMATS, default='taxonomy',
                          help='taxonomy: NCBI classification and taxid of its most resolved taxon. '
                               'submittable: NCBI organism names and taxids to use to submit the '
@@ -1723,8 +1485,7 @@ def main():
               args.bac120_metadata_file,
               args.gtdbtk_prefix,
               args.output_file,
-              args.ncbi_taxdump_dir,
-              args.method)
+              args.ncbi_taxdump_dir)
         logger.info('Done.')
     except SystemExit:
         logger.error('Controlled exit resulting from early termination.')
