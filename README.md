@@ -237,7 +237,7 @@ With the GTDB r232 metadata and the GTDB r232 taxonomy dump, all NCBI taxa used 
 - **NCBI scientific names.** Names may include NCBI's homonym disambiguation (e.g. *Bacillus* sp. (in: firmicutes)). Placeholders that NCBI names differently, with or without *Candidatus* or under an equivalent name, are reported under their NCBI scientific name, e.g. *Accumulibacter* sp. for *Candidatus* Accumulibacter, Nostocales cyanobacterium for Nostocales. Specific organisms named like placeholders, e.g. Flavobacteriaceae bacterium (ex Bugula neritina AB1), are not used.
 - **Lineages.** The lineage of a submittable name is built from the taxonomy dump: ancestors of the submittable taxon from domain to genus, ranks not defined by NCBI being left empty. Muribaculaceae bacterium sits directly below the family, hence `f__Muribaculaceae;g__;s__Muribaculaceae bacterium`.
 
-NCBI asks for MAG organism names that are taxonomically meaningful, at the lowest reliable rank, and present in the NCBI Taxonomy database. Its guidelines do not say whether these names should be plain (Muribaculaceae bacterium) or uncultured (uncultured Muribaculaceae bacterium), whereas ENA asks for environmental taxa, i.e. uncultured names, for MAGs. Check the current guidelines of the archive you submit to.
+NCBI asks for MAG organism names that are taxonomically meaningful, at the lowest reliable rank, and present in the NCBI Taxonomy database. Its guidelines do not say whether these names should be plain (Muribaculaceae bacterium) or uncultured (uncultured Muribaculaceae bacterium), whereas ENA asks for environmental taxa, i.e. uncultured names, for MAGs, and DDBJ for names without "uncultured". Check the current guidelines of the archive you submit to.
 
 ## Credits and license
 
