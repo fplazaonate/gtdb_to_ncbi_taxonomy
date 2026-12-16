@@ -34,7 +34,7 @@ To prepare the submission of the genomes to NCBI, add `--output_format submittab
 
 ## Requirements and inputs
 
-- **Python 3 and GTDB-Tk.** The script imports GTDB-Tk modules. Tested with GTDB-Tk 2.8.0 and GTDB r232.
+- **Python 3.** Only the standard library is used: GTDB-Tk does not need to be installed. Tested with Python 3.11 and 3.13, on the outputs of GTDB-Tk 2.8.0 with GTDB r232.
 - **GTDB-Tk output** (`--gtdbtk_output_dir`): the output directory of `gtdbtk classify_wf`. The script reads `classify/<prefix>.ar53.summary.tsv` and `classify/<prefix>.bac120.summary.tsv`, or the same files placed directly in the directory. The GTDB-Tk trees are not needed.
 - **GTDB metadata files** (`--ar53_metadata_file`, `--bac120_metadata_file`) of the GTDB release used by GTDB-Tk, e.g. `ar53_metadata_r232.tsv.gz` and `bac120_metadata_r232.tsv.gz`, from <https://data.gtdb.ecogenomic.org/releases/latest/>. Provide at least one of them; only the corresponding domains are processed (a warning gives the number of genomes of the other domain that are not translated). The script stops if more than 5 % of the genomes are assigned to GTDB taxa absent from the metadata files, a sign that GTDB-Tk used another GTDB release; below this threshold, these genomes are classified from their most resolved GTDB taxon present in the metadata files.
 - **NCBI taxonomy dump** (`--ncbi_taxdump_dir`): the directory containing `nodes.dmp`, `names.dmp` and `merged.dmp`. Use the dump distributed with the same GTDB release, so that NCBI names and taxids match:

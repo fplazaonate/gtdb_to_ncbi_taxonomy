@@ -25,7 +25,7 @@ instead, the majority vote being used when consistent with it. The output
 reports, for each genome, either the NCBI classification and taxid
 (--output_format taxonomy) or the NCBI submittable names, plain and uncultured,
 with their lineages and taxids (--output_format submittable), a convenient way
-to submit the genomes to NCBI.
+to submit the genomes to NCBI. Only uses the Python standard library.
 
 See README.md for the documentation: inputs, method, output formats,
 provenance values, NCBI taxids and NCBI submittable names.
@@ -54,10 +54,11 @@ import traceback
 from array import array
 from collections import defaultdict, Counter
 
-from gtdbtk.biolib_lite.logger import logger_setup
-from gtdbtk.config.output import (PATH_BAC120_SUMMARY_OUT,
-                                  PATH_AR53_SUMMARY_OUT)
-from gtdbtk.exceptions import GTDBTkExit
+LOGGER_NAME = 'gtdb_to_ncbi_taxonomy'
+
+# GTDB-Tk summary files, relative to the GTDB-Tk output directory
+PATH_AR53_SUMMARY = 'classify/{prefix}.ar53.summary.tsv'
+PATH_BAC120_SUMMARY = 'classify/{prefix}.bac120.summary.tsv'
 
 SPECIES_IDX = 6
 GENUS_IDX = 5
@@ -129,7 +130,7 @@ class NcbiTaxonomy(object):
     def __init__(self, taxdump_dir):
         """Initialization."""
 
-        self.logger = logging.getLogger('timestamp')
+        self.logger = logging.getLogger(LOGGER_NAME)
         self.taxdump_dir = taxdump_dir
 
         self.parent = array('i')
@@ -521,7 +522,7 @@ class GtdbNcbiTranslate(object):
             'submittable' (NCBI submittable names and taxids, plain and uncultured).
         """
 
-        self.logger = logging.getLogger('timestamp')
+        self.logger = logging.getLogger(LOGGER_NAME)
         self.rank_prefix = ['d__', 'p__', 'c__', 'o__', 'f__', 'g__', 's__']
         self.output_format = output_format
         self._submittable_cache = {}
@@ -550,7 +551,7 @@ class GtdbNcbiTranslate(object):
         with open(gtdbtk_summary_file) as f:
             header = f.readline().strip().split('\t')
             if 'classification' not in header:
-                raise GTDBTkExit(f'No classification column in {gtdbtk_summary_file}: '
+                raise RuntimeError(f'No classification column in {gtdbtk_summary_file}: '
                                  'is it a GTDB-Tk summary file?')
             gtdb_classification_idx = header.index('classification')
 
@@ -559,7 +560,7 @@ class GtdbNcbiTranslate(object):
                     continue
                 tokens = line.strip().split('\t')
                 if len(tokens) <= gtdb_classification_idx:
-                    raise GTDBTkExit(f'No classification on line {line_num} of '
+                    raise RuntimeError(f'No classification on line {line_num} of '
                                      f'{gtdbtk_summary_file}.')
 
                 gid = tokens[0]
@@ -594,8 +595,8 @@ class GtdbNcbiTranslate(object):
         assignments = {}
         missing = []
         for domain, path_template, metadata_file, option in (
-                ('archaeal', PATH_AR53_SUMMARY_OUT, ar53_metadata_file, '--ar53_metadata_file'),
-                ('bacterial', PATH_BAC120_SUMMARY_OUT, bac120_metadata_file, '--bac120_metadata_file')):
+                ('archaeal', PATH_AR53_SUMMARY, ar53_metadata_file, '--ar53_metadata_file'),
+                ('bacterial', PATH_BAC120_SUMMARY, bac120_metadata_file, '--bac120_metadata_file')):
             summary = summary_path(path_template)
             assignments[domain] = {}
             if not os.path.exists(summary):
@@ -611,7 +612,7 @@ class GtdbNcbiTranslate(object):
                                     f'are not translated: {option} not provided.')
 
         if len(missing) == sum(1 for f in (ar53_metadata_file, bac120_metadata_file) if f):
-            raise GTDBTkExit(
+            raise RuntimeError(
                 'No GTDB-Tk summary file found: '
                 + ', '.join(summary for _, summary in missing)
                 + '. Check --gtdbtk_output_dir and --gtdbtk_prefix.')
@@ -653,13 +654,13 @@ class GtdbNcbiTranslate(object):
 
             self.logger.info(f'Processing {domain} metadata file.')
             if not os.path.exists(metadata_file):
-                raise GTDBTkExit(f'File does not exist: {metadata_file}')
+                raise RuntimeError(f'File does not exist: {metadata_file}')
 
             with open_file(metadata_file, 'rt', encoding='utf-8') as f:
                 header = f.readline().strip().split('\t')
                 missing = [column for column in METADATA_COLUMNS if column not in header]
                 if missing:
-                    raise GTDBTkExit(f'Missing columns in {metadata_file}: {", ".join(missing)}. '
+                    raise RuntimeError(f'Missing columns in {metadata_file}: {", ".join(missing)}. '
                                      'Is it a GTDB metadata file?')
 
                 (gtdb_taxonomy_index,
@@ -748,7 +749,7 @@ class GtdbNcbiTranslate(object):
                'the GTDB metadata files, e.g. '
                + ', '.join(taxon for taxon, _ in unknown.most_common(5)))
         if num_unknown > MAX_UNKNOWN_TAXA_FRACTION * num_classified:
-            raise GTDBTkExit(
+            raise RuntimeError(
                 f'{msg}. GTDB-Tk and the metadata files probably come from different GTDB '
                 'releases: use the metadata files of the GTDB release used by GTDB-Tk.')
         self.logger.warning(f'{msg}. They are classified from their most resolved GTDB '
@@ -848,7 +849,7 @@ class GtdbNcbiTranslate(object):
                     break
 
             if rep_id in ncbi_sp_classification and ncbi_sp_classification[rep_id][0] == 'd__':
-                raise GTDBTkExit(
+                raise RuntimeError(
                     f'Majority vote domain is undefined for {rep_id}')
 
         return ncbi_sp_classification
@@ -1396,6 +1397,18 @@ class GtdbNcbiTranslate(object):
         self.logger.info(f'Results written to: {output_file}')
 
 
+def setup_logger():
+    """Logger writing '[date time] LEVEL: message' to the standard output."""
+
+    logger = logging.getLogger(LOGGER_NAME)
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(logging.Formatter('[%(asctime)s] %(levelname)s: %(message)s',
+                                           datefmt='%Y-%m-%d %H:%M:%S'))
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    return logger
+
+
 def main():
     columns = '\n'.join(
         textwrap.fill(', '.join(OUTPUT_HEADERS[output_format]) + '.', width=79,
@@ -1462,13 +1475,9 @@ def main():
 
     print(f'{__prog_name__} v{__version__}: {__prog_desc__}')
     print('  adapted from gtdb_to_ncbi_majority_vote.py (GTDB-Tk) by Donovan Parks\n')
-    logger_setup(None,
-                 "gtdbtk.log",
-                 'GTDB to NCBI taxonomy',
-                 __version__,
-                 False,
-                 False)
-    logger = logging.getLogger('timestamp')
+    logger = setup_logger()
+    logger.info(f'GTDB to NCBI taxonomy v{__version__}')
+    logger.info(' '.join([os.path.basename(sys.argv[0])] + sys.argv[1:]))
 
     # check the input files exist
     taxdump_files = [os.path.join(args.ncbi_taxdump_dir, f) for f in TAXDUMP_FILES]
@@ -1493,11 +1502,9 @@ def main():
     except KeyboardInterrupt:
         logger.error('Controlled exit resulting from interrupt signal.')
         sys.exit(1)
-    except GTDBTkExit as e:
-        if len(str(e)) > 0:
-            logger.error('{}'.format(e))
-        logger.error(
-            'Controlled exit resulting from an unrecoverable error or warning.')
+    except RuntimeError as e:
+        # errors in the input files
+        logger.error(str(e))
         sys.exit(1)
     except Exception as e:
         msg = 'Uncontrolled exit resulting from an unexpected error.\n\n'
