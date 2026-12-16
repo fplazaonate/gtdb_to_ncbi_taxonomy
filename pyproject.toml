@@ -22,7 +22,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/fplazaonate/gtdb_to_ncbi_taxonomy"
+Homepage = "https://github.com/metagenopolis/gtdb_to_ncbi_taxonomy"
 
 [project.scripts]
 gtdb_to_ncbi_taxonomy = "gtdb_to_ncbi_taxonomy:main"

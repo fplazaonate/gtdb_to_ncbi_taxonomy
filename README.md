@@ -252,6 +252,6 @@ NCBI asks for MAG organism names that are taxonomically meaningful, at the lowes
 
 ## Credits and license
 
-Adapted from `gtdb_to_ncbi_majority_vote.py` from [GTDB-Tk](https://github.com/Ecogenomics/GTDBTk), by Donovan Parks. Distributed under the GNU General Public License v3 or later (GPL-3.0-or-later), like the original script: see [LICENSE](https://github.com/fplazaonate/gtdb_to_ncbi_taxonomy/blob/main/LICENSE).
+Adapted from `gtdb_to_ncbi_majority_vote.py` from [GTDB-Tk](https://github.com/Ecogenomics/GTDBTk), by Donovan Parks. Distributed under the GNU General Public License v3 or later (GPL-3.0-or-later), like the original script: see [LICENSE](https://github.com/metagenopolis/gtdb_to_ncbi_taxonomy/blob/main/LICENSE).
 
 If you use this script, please also cite GTDB-Tk and the GTDB.
