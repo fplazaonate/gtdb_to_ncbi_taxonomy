@@ -495,6 +495,11 @@ class GtdbNcbiTranslate(object):
              type species of genera if they all agree, else the NCBI taxon named
              like the GTDB taxon;
            - if there is no anchor, the next rank up is tried.
+        4. A cluster that is not classified to a species and whose GTDB species
+           was split from the species of a type strain (same name with a suffix,
+           in the same GTDB genus, e.g. Prevotella copri_C for Prevotella copri)
+           takes the NCBI genus of this type strain (e.g. Segatella rather than
+           the Prevotella of outdated labels).
         Genomes that GTDB-Tk could not assign to a species are handled as in 3,
         starting from their most resolved GTDB rank, with a majority vote over
         the species clusters of that GTDB taxon.
@@ -528,6 +533,9 @@ class GtdbNcbiTranslate(object):
         self.type_material = {}
         self._type_material_cache = {}
         self._cluster_vote_cache = {}
+        # GTDB species cluster -> GTDB species cluster its classification is
+        # taken from (rule 4, GTDB species splits)
+        self.classification_source = {}
 
     def parse_gtdbtk_classifications(self, gtdbtk_summary_file):
         """Parse GTDB-Tk classifications."""
@@ -1135,6 +1143,23 @@ class GtdbNcbiTranslate(object):
             else:
                 cluster_classification[rep_id] = (list(self.rank_prefix), 'unresolved', None)
 
+        # 4. GTDB species split from the species of a type strain (same name with
+        # a suffix, in the same GTDB genus, e.g. Prevotella copri_C for Prevotella
+        # copri) and not classified to a species: NCBI genus of the type strain
+        type_strain_clusters = {gtdb_rep_taxa[rep_id][SPECIES_IDX]: rep_id
+                                for rep_id, (_, provenance, _) in cluster_classification.items()
+                                if provenance == 'type_strain@species' and rep_id in gtdb_rep_taxa}
+        for rep_id, (lineage, _, _) in list(cluster_classification.items()):
+            gtdb_taxa = gtdb_rep_taxa.get(rep_id)
+            if not gtdb_taxa or self.deepest_rank(lineage) == SPECIES_IDX:
+                continue
+            split_from = type_strain_clusters.get(re.sub(r'_[A-Z]+$', '', gtdb_taxa[SPECIES_IDX]))
+            if (split_from and gtdb_rep_taxa[split_from][GENUS_IDX] == gtdb_taxa[GENUS_IDX]
+                    and lineage[GENUS_IDX] != ncbi_taxa[split_from][GENUS_IDX]):
+                cluster_classification[rep_id] = (ncbi_taxa[split_from][:SPECIES_IDX] + ['s__'],
+                                                  'gtdb_split@genus', None)
+                self.classification_source[rep_id] = split_from
+
         return cluster_classification
 
     def cluster_majority_vote(self, gtdb_taxon, max_rank, gtdb_taxon_to_rids, ncbi_sp_vote):
@@ -1181,7 +1206,7 @@ class GtdbNcbiTranslate(object):
             rep_id = gtdb_sp_to_rid.get(species)
             if rep_id:
                 ncbi_cls, provenance, anchor = cluster_classification[rep_id]
-                return ncbi_cls, provenance, [rep_id], anchor
+                return ncbi_cls, provenance, [self.classification_source.get(rep_id, rep_id)], anchor
 
         # novel species (or taxa absent from the metadata files, see
         # check_gtdb_taxa): start from the most resolved GTDB rank, without

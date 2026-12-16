@@ -121,6 +121,7 @@ For each GTDB species cluster:
    - the majority vote classification of the cluster is kept if its NCBI taxon at this rank is supported by the type material of the GTDB taxon. It can then be more resolved, e.g. down to the species. The vote is also kept if it is undefined at this rank (gap in the NCBI lineage) but compatible with the anchor below;
    - otherwise, the classification is truncated to the anchor: the NCBI taxon of the majority of the type strains of the GTDB taxon, else the NCBI taxon of the type species of genera if they all agree, else the NCBI taxon named like the GTDB taxon;
    - if there is no anchor (no majority), the next rank up is tried.
+4. **GTDB species splits.** A cluster that is not classified to a species after step 3, and whose GTDB species was split by GTDB from the species of a type strain, takes the NCBI genus of this type strain. GTDB names such splits like the original species with a suffix, in the same GTDB genus, e.g. *Prevotella copri_C* split from *Prevotella copri*. The vote often keeps the genus of outdated labels, whereas the genus of the type strain is the current NCBI genus: *Prevotella copri_C* is classified in g__*Segatella*, the genus of *Segatella copri*, rather than g__*Prevotella*. The species is not given, as GTDB considers these clusters as distinct species.
 
 Genomes that GTDB-Tk could not assign to a species are classified as in step 3, starting from their most resolved GTDB rank, with a majority vote over the GTDB species clusters of that GTDB taxon. The GTDB-Tk trees are not needed.
 
@@ -135,6 +136,7 @@ Genomes that GTDB-Tk could not assign to a species are classified as in step 3, 
 | `type_material@<rank>+majority_vote@<rank2>` | Majority vote, whose NCBI taxon at `<rank>` is supported by the type material of the GTDB taxon at `<rank>` (rule 3). |
 | `<anchor>@<rank>` | Majority vote absent or conflicting: classification truncated to the NCBI taxon supported by the type material of the GTDB taxon at `<rank>`. `<anchor>` is `type_strain_majority` (majority of the type strains), `type_species` (type species of genera, all agreeing) or `name_match` (NCBI taxon named like the GTDB taxon). |
 | `<anchor>@<rank>+majority_vote@<rank2>` | Majority vote undefined at `<rank>` (gap in the NCBI lineage) but compatible with the anchor. |
+| `gtdb_split@genus` | GTDB species split from the species of a type strain, e.g. *Prevotella copri_C* from *Prevotella copri*: NCBI genus of this type strain (rule 4). |
 | `majority_vote@<rank>` | No usable type material in the GTDB lineage: majority vote, resolved down to `<rank>`. |
 | `unresolved` | No NCBI classification could be inferred. |
 | `unclassified` | Genome not classified by GTDB-Tk. |
@@ -165,7 +167,7 @@ All 199,923 GTDB r232 species clusters (901,341 genomes) classified with type pr
 | none | 0 | 12 | 0 | 34 |
 
 - 42,000 more genomes are named at the species level, and the number of species clusters classified only to the phylum or the domain is halved (from 37,978 to 18,767).
-- Type priority and the majority vote agree for 124,134 species clusters (62 %, 76 % of the genomes). Type priority is more resolved without contradicting the vote for 45,781 clusters (23 %), and gives a different taxon at some rank for 30,008 clusters (15 %, 8 % of the genomes).
+- Type priority and the majority vote agree for 124,127 species clusters (62 %, 76 % of the genomes). Type priority is more resolved without contradicting the vote for 45,781 clusters (23 %), and gives a different taxon at some rank for 30,015 clusters (15 %, 8 % of the genomes).
 - Most species clusters are MAGs without any named relative, which is why the gain is larger at the genus and family levels than at the species level when counting species clusters. Species with many genomes usually have a type strain, which is why the gain at the species level is larger when counting genomes.
 
 ### Examples
