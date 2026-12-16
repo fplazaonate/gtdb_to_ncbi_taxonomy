@@ -241,6 +241,6 @@ As far as we know, NCBI asks for MAGs to be submitted under plain names such as 
 
 ## Credits and license
 
-Adapted from `gtdb_to_ncbi_majority_vote.py` from [GTDB-Tk](https://github.com/Ecogenomics/GTDBTk), by Donovan Parks. Distributed under the GNU General Public License v3 (GPL-3.0), like the original script.
+Adapted from `gtdb_to_ncbi_majority_vote.py` from [GTDB-Tk](https://github.com/Ecogenomics/GTDBTk), by Donovan Parks. Distributed under the GNU General Public License v3 or later (GPL-3.0-or-later), like the original script: see [LICENSE](LICENSE).
 
 If you use this script, please also cite GTDB-Tk and the GTDB.
