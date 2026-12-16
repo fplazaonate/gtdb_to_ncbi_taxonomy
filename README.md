@@ -107,7 +107,7 @@ The method starts from the NCBI classification of the genomes in the GTDB metada
 
 ### Majority vote
 
-As in the original GTDB-Tk script, a GTDB species cluster gets the NCBI taxon supported by a majority of its genomes, at the most resolved rank where there is a majority. This majority vote is the starting point of type priority. The original script classifies genomes not assigned to a GTDB species with the majority vote of the GTDB species clusters around their placement in the GTDB-Tk tree. This script does not use the trees, which are not written by default by GTDB-Tk 2 for bacteria: it uses the GTDB species clusters of their most resolved GTDB taxon instead. Versions up to 0.4.0 also offered the original approach (`--method majority`); it is still available in `gtdb_to_ncbi_majority_vote.py` from GTDB-Tk.
+As in the original GTDB-Tk script, a GTDB species cluster gets the NCBI taxon supported by a majority of its genomes, at the most resolved rank where there is a majority. This majority vote is the starting point of type priority. The original script classifies genomes not assigned to a GTDB species with the majority vote of the GTDB species clusters around their placement in the GTDB-Tk tree. This script does not use the trees, which are not written by default by GTDB-Tk 2 for bacteria: it uses the GTDB species clusters of their most resolved GTDB taxon instead. The original approach is available in `gtdb_to_ncbi_majority_vote.py` from GTDB-Tk.
 
 ### Type material priority
 
