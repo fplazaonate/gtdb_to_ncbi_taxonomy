@@ -206,10 +206,10 @@ Number of GTDB r232 genomes in each cluster in parentheses.
 
 | GTDB species | Majority vote | Type priority |
 |---|---|---|
+| *Erythrobacter* sp039967435 (112) | c__Gammaproteobacteria; g__*Marinomonas* | c__Alphaproteobacteria; g__*Erythrobacter* |
 | *Roseburia* sp934309475 (4) | p__Bacteroidota; o__Bacteroidales | p__Bacillota; f__Lachnospiraceae; g__*Roseburia* |
-| *Hungatella_A* sp034142505 (2) | *Bacteroides thetaiotaomicron* | f__Lachnospiraceae |
 
-**The vote is kept when type material supports it.** GTDB and NCBI genera do not always match. The GTDB genus *Prevotella* contains type strains of several NCBI genera, including *Segatella*. For *Prevotella copri_B* (230 genomes), the vote *Segatella copri* is supported by this type material and is kept (`type_material@genus+majority_vote@species`), rather than being replaced by the NCBI genus of most type strains of the GTDB genus.
+**The vote is kept when type material supports it.** GTDB and NCBI genera do not always match. The GTDB genus *Prevotella* contains type strains of several NCBI genera, including *Segatella*. For *Prevotella copri_B* (230 genomes), the vote *Segatella copri* is supported by this type material and is kept (`type_material@genus+majority_vote@species`), rather than being replaced by *Prevotella*, the most frequent NCBI genus of these type strains.
 
 ## Limitations
 
